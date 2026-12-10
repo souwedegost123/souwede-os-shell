@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><path d="m31.998 4.0024c-0.40904 0-0.81444 0.013391-1.2174 0.030435l-26.75 26.752c-0.017044 0.40417-0.030435 0.80957-0.030435 1.2174 0 0.40904 0.013391 0.81444 0.030435 1.2174l26.752 26.75c0.40417 0.017044 0.80956 0.030435 1.2174 0.030435 15.465 0 28-12.535 28-28 0-0.40783-0.01339-0.81322-0.03043-1.2174v-0.0024l-26.75-26.75c-0.40539-0.017044-0.81078-0.030435-1.2174-0.030435z" fill="#ececec" stroke-width="1.2174" />
+ <g stroke-width="1.2174">
+  <path d="m30.78 4.0329c-14.495 0.62087-26.131 12.259-26.752 26.752h26.752z" fill="#ec8e68" />
+  <path d="m33.215 4.0329v26.752h26.752c-0.62087-14.495-12.259-26.131-26.752-26.752z" fill="#94db96" />
+  <path d="m4.028 33.22c0.62087 14.495 12.259 26.131 26.752 26.752v-26.752z" fill="#9ab9dd" />
+ </g>
+ <circle cx="32" cy="32" r="21" fill="#ffffff" stop-color="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5405" />
+ <path d="m22.258 17.394h6.087v23.13h13.391v6.087h-19.478" fill="#3d3d3d" stroke-width="1.2174" />
+ <g clip-path="url(#clipPath984)" filter="url(#filter978)" opacity=".5" stroke-width="1.2174">
+  <path d="m30.78 4.0329c-14.495 0.62087-26.131 12.259-26.752 26.752h26.752z" fill="#ec8e68" />
+  <path d="m33.215 4.0329v26.752h26.752c-0.62087-14.495-12.259-26.131-26.752-26.752z" fill="#94db96" />
+  <path d="m4.028 33.22c0.62087 14.495 12.259 26.131 26.752 26.752v-26.752z" fill="#9ab9dd" />
+ </g>
+</g><defs>
+  <filter id="filter978" x="-.147" y="-.147" width="1.294" height="1.294" color-interpolation-filters="sRGB">
+   <feGaussianBlur stdDeviation="3.4262717" />
+  </filter>
+  <clipPath id="clipPath984">
+   <circle cx="32" cy="32" r="21" fill="#ffffff" stop-color="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5405" />
+  </clipPath>
+ <style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs>
+ </svg>

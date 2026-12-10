@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><path d="m14 6c-4.432 0-8 3.568-8 8v36c0 4.432 3.568 8 8 8h24.105l19.895-11.486v-32.514c0-4.432-3.568-8-8-8h-36z" fill="#579c3b" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1224" />
+ <rect transform="rotate(90)" x="26" y="-47" width="20" height="4" fill="#ffffff" />
+ <rect x="32" y="22" width="24" height="4" fill="#ffffff" />
+ <path d="m22 14a14 14 0 0 0-14 14 14 14 0 0 0 14 14 14 14 0 0 0 14-14 14 14 0 0 0-14-14zm0 4.2a9.8 9.8 0 0 1 9.8 9.8 9.8 9.8 0 0 1-9.8 9.8 9.8 9.8 0 0 1-9.8-9.8 9.8 9.8 0 0 1 9.8-9.8z" fill="#ffffff" />
+ <path d="m58 46.514-19.895 11.486 5.9473-10.301c2.216-3.8382 7.09-5.1442 10.928-2.9282z" fill="#85df66" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1224" />
+ <circle cx="15" cy="9" r="1" fill="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" />
+ <circle cx="49" cy="9" r="1" fill="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" />
+ <rect x="26" y="8" width="12" height="2" rx="1" ry="1" fill="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8516" />
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

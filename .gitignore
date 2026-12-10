@@ -1,0 +1,13 @@
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+__pycache__/
+*.pyc
+.venv/
+*.tmp
+*.log
+.DS_Store
+*.iso
+*.img
+.git/

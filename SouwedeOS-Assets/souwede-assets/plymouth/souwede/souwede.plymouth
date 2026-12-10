@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Souwede OS
+Description=Souwede OS boot splash: logo with a soft pulsing loader
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/souwede
+ScriptFile=/usr/share/plymouth/themes/souwede/souwede.script

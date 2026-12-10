@@ -1,0 +1,577 @@
+//@ pragma UseQApplication
+// Slim Rail — a real, docked, full-height sidebar for Quickshell (right edge)
+//
+//  • 64px slim bar that reserves screen space (windows tile beside it)
+//  • hover to expand to a 224px detail panel (overlays windows, no layout shift)
+//  • live: clock, weather, CPU/RAM/disk/battery rings, wifi/bt/volume, power menu
+//
+// Run:   qs -p ~/.config/quickshell/slim-rail/shell.qml
+// Needs: quickshell, curl (weather), nmcli, bluetoothctl, wpctl (all optional),
+//        font "Material Symbols Rounded" (ttf-material-symbols-variable)
+//
+// Hyprland blur:  layerrule = blur, quickshell
+//                 layerrule = ignorealpha 0.1, quickshell
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+import QtQuick.Layouts
+
+ShellRoot {
+    id: root
+
+    // ───────── settings ─────────
+    property bool   fahrenheit: true
+    property string weatherLoc: ""     // "" = auto by IP, or e.g. "Bismarck"
+    readonly property int slimW: 64
+    readonly property int wideW: 224
+
+    // ───────── live state ─────────
+    property int  cpu: 0
+    property int  ram: 0
+    property int  disk: 0
+    property int  battery: -1          // -1 = no battery
+    property bool charging: false
+    property bool wifiOn: true
+    property bool btOn: false
+    property real volume: 0.5
+    property bool muted: false
+    property bool dragging: false
+    property int  temp: 72
+    property string wxKind: "partly"
+    property string wxDesc: ""
+    property var  _cpuPrev: null
+
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+
+    Process {
+        id: poll
+        command: ["sh", "-c",
+            "echo cpu=$(head -1 /proc/stat);" +
+            "echo mem=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf \"%d\",(t-a)*100/t}' /proc/meminfo);" +
+            "echo disk=$(df / --output=pcent | tail -1 | tr -dc 0-9);" +
+            "echo bat=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1);" +
+            "echo chg=$(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1);" +
+            "echo wifi=$(nmcli radio wifi 2>/dev/null);" +
+            "echo bt=$(bluetoothctl show 2>/dev/null | grep -c 'Powered: yes');" +
+            "echo vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const l of text.split("\n")) {
+                    const i = l.indexOf("=");
+                    if (i < 0) continue;
+                    const k = l.slice(0, i), v = l.slice(i + 1).trim();
+                    if (k === "cpu") {
+                        const n = v.split(/\s+/).slice(1).map(Number);
+                        const idle = n[3] + n[4];
+                        let total = 0;
+                        for (let j = 0; j < 8; j++) total += n[j];
+                        if (root._cpuPrev) {
+                            const dt = total - root._cpuPrev.t, di = idle - root._cpuPrev.i;
+                            if (dt > 0) root.cpu = Math.round(100 * (dt - di) / dt);
+                        }
+                        root._cpuPrev = { t: total, i: idle };
+                    }
+                    else if (k === "mem")  root.ram = parseInt(v) || 0;
+                    else if (k === "disk") root.disk = parseInt(v) || 0;
+                    else if (k === "bat")  root.battery = v === "" ? -1 : parseInt(v);
+                    else if (k === "chg")  root.charging = (v === "Charging" || v === "Full");
+                    else if (k === "wifi") root.wifiOn = (v === "enabled");
+                    else if (k === "bt")   root.btOn = (v === "1");
+                    else if (k === "vol" && !root.dragging) {
+                        const m = v.match(/([0-9.]+)/);
+                        if (m) root.volume = Math.min(1, parseFloat(m[1]));
+                        root.muted = v.indexOf("MUTED") >= 0;
+                    }
+                }
+            }
+        }
+    }
+    Timer { interval: 2000; running: true; repeat: true; triggeredOnStart: true; onTriggered: poll.running = true }
+
+    function kindOf(code) {
+        code = parseInt(code);
+        if (code === 113) return "clear";
+        if (code === 116) return "partly";
+        if ([119, 122, 143, 248, 260].indexOf(code) >= 0) return "cloud";
+        if ([179, 182, 185, 227, 230, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377, 392, 395].indexOf(code) >= 0) return "snow";
+        if (code === 200 || code === 386 || code === 389) return "storm";
+        return "rain";
+    }
+    Process {
+        id: wx
+        command: ["sh", "-c", "curl -s -m 8 'https://wttr.in/" + root.weatherLoc + "?format=j1'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const c = JSON.parse(text).current_condition[0];
+                    root.temp = parseInt(root.fahrenheit ? c.temp_F : c.temp_C);
+                    root.wxKind = root.kindOf(c.weatherCode);
+                    root.wxDesc = c.weatherDesc[0].value;
+                } catch (e) { /* offline: keep last values */ }
+            }
+        }
+    }
+    Timer { interval: 1200000; running: true; repeat: true; triggeredOnStart: true; onTriggered: wx.running = true }
+
+    function sh(cmd) { Quickshell.execDetached(cmd); }
+
+    Timer {
+        id: volTimer; interval: 70
+        onTriggered: root.sh(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", root.volume.toFixed(2)])
+    }
+    function setVol(v) {
+        root.volume = Math.max(0, Math.min(1, v));
+        root.muted = false;
+        if (!volTimer.running) volTimer.start();
+    }
+
+    // ───────── pieces ─────────
+    component Ic: Text {
+        font.family: "Material Symbols Rounded"
+        font.pixelSize: 20
+        color: "white"
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    component Grad: Rectangle {
+        property color c1: "#2E8CFF"
+        property color c2: "#4A55F5"
+        property color c3: "#8A3CF0"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: c1 }
+            GradientStop { position: 0.55; color: c2 }
+            GradientStop { position: 1.0; color: c3 }
+        }
+    }
+
+    component Divider: Rectangle {
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredWidth: 26
+        Layout.preferredHeight: 1
+        color: Qt.rgba(1, 1, 1, 0.13)
+    }
+
+    component Dial: Rectangle {
+        id: b
+        property string icon
+        property bool on: false
+        property color accent: "#0A6CFF"
+        signal clicked()
+        signal scrolled(int dir)
+        implicitWidth: 36; implicitHeight: 36
+        radius: on ? width / 2 : width * 0.32
+        color: on ? accent : Qt.rgba(1, 1, 1, 0.09)
+        Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on color  { ColorAnimation { duration: 200 } }
+        Behavior on width  { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        scale: press.pressed ? 0.88 : 1
+        Behavior on scale { NumberAnimation { duration: 110 } }
+        Ic { anchors.centerIn: parent; text: b.icon; font.pixelSize: 19 }
+        MouseArea {
+            id: press
+            anchors.fill: parent
+            onClicked: b.clicked()
+            onWheel: w => b.scrolled(w.angleDelta.y > 0 ? 1 : -1)
+        }
+    }
+
+    // circular meter with icon (collapsed view)
+    component Ring: Item {
+        id: rg
+        property real value: 0
+        property real shownValue: 0
+        property string icon
+        property color c1: "#3E8BFF"
+        property color c2: "#7B4DFF"
+        implicitWidth: 38; implicitHeight: 38
+        Behavior on shownValue { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+        onValueChanged: shownValue = value
+        onShownValueChanged: cv.requestPaint()
+        Canvas {
+            id: cv
+            anchors.fill: parent
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const lw = 3.5, r = width / 2 - lw, cx = width / 2, cy = height / 2;
+                ctx.lineWidth = lw;
+                ctx.lineCap = "round";
+                ctx.strokeStyle = "rgba(255,255,255,0.10)";
+                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+                if (rg.shownValue > 0.5) {
+                    const g = ctx.createLinearGradient(0, 0, width, height);
+                    g.addColorStop(0, rg.c1);
+                    g.addColorStop(1, rg.c2);
+                    ctx.strokeStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rg.shownValue / 100);
+                    ctx.stroke();
+                }
+            }
+        }
+        Ic { anchors.centerIn: parent; text: rg.icon; font.pixelSize: 15; color: "#DCE6FF" }
+    }
+
+    // labelled bar (expanded view)
+    component StatRow: Item {
+        id: r
+        property string icon
+        property string label
+        property int value: 0
+        property color c1: "#3E8BFF"
+        property color c2: "#2BA3FF"
+        Layout.fillWidth: true
+        implicitHeight: 38
+        Ic { id: ic; text: r.icon; font.pixelSize: 20; color: "#DCE6FF"; anchors { left: parent.left; verticalCenter: parent.verticalCenter } }
+        Item {
+            anchors { left: ic.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
+            height: 32
+            Text { text: r.label; color: Qt.rgba(1, 1, 1, 0.85); font.pixelSize: 12; anchors.left: parent.left; anchors.top: parent.top }
+            Text { text: r.value + "%"; color: "white"; font.pixelSize: 12; font.weight: Font.DemiBold; anchors.right: parent.right; anchors.top: parent.top }
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 6; radius: 3
+                color: Qt.rgba(1, 1, 1, 0.08)
+                Rectangle {
+                    height: parent.height; radius: 3
+                    width: Math.max(height, parent.width * r.value / 100)
+                    Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: r.c1 }
+                        GradientStop { position: 1; color: r.c2 }
+                    }
+                }
+            }
+        }
+    }
+
+    component WeatherIcon: Item {
+        id: w
+        property string kind: "partly"
+        implicitWidth: 66; implicitHeight: 52
+        readonly property bool hasSun: kind === "clear" || kind === "partly"
+        readonly property bool hasCloud: kind !== "clear"
+        readonly property color cloudCol: (kind === "rain" || kind === "storm" || kind === "cloud") ? "#C3D0EE" : "#EAF2FF"
+        Rectangle {
+            visible: w.hasSun
+            width: w.kind === "clear" ? 46 : 34; height: width; radius: width / 2
+            x: w.kind === "clear" ? 10 : 0; y: w.kind === "clear" ? 3 : 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#FFD84A" }
+                GradientStop { position: 1; color: "#FF9F1C" }
+            }
+        }
+        Item {
+            visible: w.hasCloud
+            x: 12; y: 12; width: 54; height: 34
+            Rectangle { x: 0;  y: 12; width: 54; height: 22; radius: 11; color: w.cloudCol }
+            Rectangle { x: 8;  y: 4;  width: 22; height: 22; radius: 11; color: w.cloudCol }
+            Rectangle { x: 20; y: 0;  width: 28; height: 28; radius: 14; color: w.cloudCol }
+        }
+        Repeater {
+            model: (w.kind === "rain" || w.kind === "storm") ? 3 : 0
+            Rectangle {
+                required property int index
+                width: 3; height: 9; radius: 2; color: "#5AB0FF"
+                x: 22 + index * 11; y: 42 + (index % 2) * 3; rotation: 15
+            }
+        }
+        Repeater {
+            model: w.kind === "snow" ? 3 : 0
+            Rectangle {
+                required property int index
+                width: 5; height: 5; radius: 3; color: "white"
+                x: 22 + index * 11; y: 43 + (index % 2) * 4
+            }
+        }
+    }
+
+    // ───────── the bar, one per screen ─────────
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: modelData
+
+            anchors { left: true; top: true; bottom: true }
+            implicitWidth: root.wideW
+            exclusiveZone: root.slimW          // reserve only the slim width
+            color: "transparent"
+            mask: Region { item: rail }        // clicks outside the visible bar pass through
+
+            property bool expanded: false
+            property bool shown: false
+            property bool powerOpen: false
+            Component.onCompleted: shown = true
+
+            Timer { id: expandT;   interval: 140; onTriggered: win.expanded = true }
+            Timer { id: collapseT; interval: 280; onTriggered: { win.expanded = false; win.powerOpen = false; } }
+            Timer { id: closePower; interval: 5000; onTriggered: win.powerOpen = false }
+            onPowerOpenChanged: if (powerOpen) closePower.restart()
+
+            Rectangle {
+                id: rail
+                anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+                anchors.leftMargin: win.shown ? 0 : -width
+                width: win.expanded ? root.wideW : root.slimW
+                clip: true
+                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                Behavior on anchors.leftMargin { NumberAnimation { duration: 650; easing.type: Easing.OutExpo } }
+
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(0.045, 0.06, 0.19, 0.90) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0.07, 0.05, 0.22, 0.92) }
+                }
+
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered) { collapseT.stop(); expandT.restart(); }
+                        else         { expandT.stop();   collapseT.restart(); }
+                    }
+                }
+
+                // glowing hairline on the inner edge
+                Rectangle {
+                    width: 1
+                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 0.35; color: Qt.rgba(0.30, 0.52, 1.0, 0.55) }
+                        GradientStop { position: 0.70; color: Qt.rgba(0.60, 0.30, 1.0, 0.55) }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+
+                ColumnLayout {
+                    anchors { fill: parent; topMargin: 18; bottomMargin: 14; leftMargin: 10; rightMargin: 10 }
+                    spacing: 12
+                    opacity: win.shown ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 700 } }
+
+                    // ── time ──
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: win.expanded ? 72 : 96
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -5
+                            opacity: win.expanded ? 0 : 1
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Text { text: Qt.formatDateTime(clock.date, "hh"); font.pixelSize: 27; font.weight: Font.Bold; color: "white"; anchors.horizontalCenter: parent.horizontalCenter }
+                            Text { text: Qt.formatDateTime(clock.date, "mm"); font.pixelSize: 27; font.weight: Font.Bold; color: "#8FB4FF"; anchors.horizontalCenter: parent.horizontalCenter }
+                            Item { width: 1; height: 7 }
+                            Text { text: Qt.formatDateTime(clock.date, "ddd").toUpperCase() + " " + Qt.formatDateTime(clock.date, "d"); font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 1; color: Qt.rgba(1, 1, 1, 0.55); anchors.horizontalCenter: parent.horizontalCenter }
+                        }
+                        Column {
+                            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                            spacing: -2
+                            opacity: win.expanded ? 1 : 0
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 220 } }
+                            Text { text: Qt.formatDateTime(clock.date, "hh:mm"); font.pixelSize: 46; font.weight: Font.Bold; color: "white" }
+                            Text { text: Qt.formatDateTime(clock.date, "dddd, d MMMM"); font.pixelSize: 12; color: Qt.rgba(1, 1, 1, 0.6) }
+                        }
+                    }
+
+                    Divider {}
+
+                    // ── weather ──
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: win.expanded ? 52 : 66
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            opacity: win.expanded ? 0 : 1
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Item { width: 40; height: 30; anchors.horizontalCenter: parent.horizontalCenter
+                                WeatherIcon { anchors.centerIn: parent; kind: root.wxKind; scale: 0.58 } }
+                            Text { text: root.temp + "°"; font.pixelSize: 16; font.weight: Font.DemiBold; color: "white"; anchors.horizontalCenter: parent.horizontalCenter }
+                        }
+                        Row {
+                            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                            spacing: 8
+                            opacity: win.expanded ? 1 : 0
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 220 } }
+                            Item { width: 48; height: 38; anchors.verticalCenter: parent.verticalCenter
+                                WeatherIcon { anchors.centerIn: parent; kind: root.wxKind; scale: 0.72 } }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                Text { text: root.temp + "°"; font.pixelSize: 26; font.weight: Font.DemiBold; color: "white" }
+                                Text { text: root.wxDesc; font.pixelSize: 11; color: Qt.rgba(1, 1, 1, 0.6); width: 120; elide: Text.ElideRight }
+                            }
+                        }
+                    }
+
+                    Divider {}
+
+                    // ── system stats ──
+                    Item {
+                        id: stats
+                        readonly property int n: root.battery >= 0 ? 4 : 3
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: win.expanded ? n * 38 + (n - 1) * 8 : n * 38 + (n - 1) * 9
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                        Column {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 9
+                            opacity: win.expanded ? 0 : 1
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Ring { icon: "memory";          value: root.cpu;  c1: "#6C8CFF"; c2: "#9A5CFF" }
+                            Ring { icon: "developer_board"; value: root.ram;  c1: "#3E8BFF"; c2: "#5AB0FF" }
+                            Ring { icon: "database";        value: root.disk; c1: "#2B95FF"; c2: "#33D0FF" }
+                            Ring { visible: root.battery >= 0; icon: root.charging ? "bolt" : "battery_full"; value: Math.max(0, root.battery); c1: "#4FE3A0"; c2: "#33C6FF" }
+                        }
+                        ColumnLayout {
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 8
+                            opacity: win.expanded ? 1 : 0
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 220 } }
+                            StatRow { icon: "memory";          label: "CPU";     value: root.cpu;  c1: "#6C8CFF"; c2: "#9A5CFF" }
+                            StatRow { icon: "developer_board"; label: "RAM";     value: root.ram;  c1: "#3E8BFF"; c2: "#5AB0FF" }
+                            StatRow { icon: "database";        label: "Storage"; value: root.disk; c1: "#2B95FF"; c2: "#33D0FF" }
+                            StatRow { visible: root.battery >= 0; icon: root.charging ? "bolt" : "battery_full"; label: "Battery"; value: Math.max(0, root.battery); c1: "#4FE3A0"; c2: "#33C6FF" }
+                        }
+                    }
+
+                    Divider {}
+
+                    // ── controls ──
+                    Item {
+                        id: ctl
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: ctlCol.implicitHeight
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                        Column {
+                            id: ctlCol
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 12
+
+                            Grid {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                columns: win.expanded ? 3 : 1
+                                spacing: win.expanded ? 14 : 8
+                                Dial {
+                                    width: win.expanded ? 44 : 36; height: width
+                                    icon: root.wifiOn ? "wifi" : "wifi_off"; on: root.wifiOn; accent: "#0A6CFF"
+                                    onClicked: { root.wifiOn = !root.wifiOn; root.sh(["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]); }
+                                }
+                                Dial {
+                                    width: win.expanded ? 44 : 36; height: width
+                                    icon: root.btOn ? "bluetooth" : "bluetooth_disabled"; on: root.btOn; accent: "#7B3CF2"
+                                    onClicked: { root.btOn = !root.btOn; root.sh(["bluetoothctl", "power", root.btOn ? "on" : "off"]); }
+                                }
+                                Dial {
+                                    width: win.expanded ? 44 : 36; height: width
+                                    icon: (root.muted || root.volume === 0) ? "volume_off" : root.volume < 0.5 ? "volume_down" : "volume_up"
+                                    on: !root.muted; accent: "#2B95FF"
+                                    onClicked: { root.muted = !root.muted; root.sh(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]); }
+                                    onScrolled: dir => root.setVol(root.volume + dir * 0.04)
+                                }
+                            }
+
+                            // volume slider (expanded only)
+                            Item {
+                                id: vol
+                                width: 176
+                                height: win.expanded ? 24 : 0
+                                opacity: win.expanded ? 1 : 0
+                                visible: opacity > 0.01
+                                Behavior on height  { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: 220 } }
+
+                                Rectangle {
+                                    id: trk
+                                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                    height: 6; radius: 3
+                                    color: Qt.rgba(1, 1, 1, 0.09)
+                                    Rectangle {
+                                        id: vfill
+                                        height: parent.height; radius: 3
+                                        width: parent.width * (root.muted ? 0 : root.volume)
+                                        Behavior on width { enabled: !vma.pressed; NumberAnimation { duration: 160 } }
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0; color: "#2E8CFF" }
+                                            GradientStop { position: 1; color: "#8A3CF0" }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 14; height: 14; radius: 7; color: "white"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: Math.max(0, Math.min(parent.width - width, vfill.width - width / 2))
+                                        scale: vma.pressed ? 1.25 : 1
+                                        Behavior on scale { NumberAnimation { duration: 120 } }
+                                    }
+                                }
+                                MouseArea {
+                                    id: vma
+                                    anchors.fill: parent
+                                    onPressed: m => { root.dragging = true; root.setVol(m.x / width); }
+                                    onPositionChanged: m => { if (pressed) root.setVol(m.x / width); }
+                                    onReleased: { root.dragging = false; volTimer.restart(); }
+                                    onWheel: w => root.setVol(root.volume + (w.angleDelta.y > 0 ? 0.04 : -0.04))
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    // ── power ──
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: flyout.height + 8 + 40
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 300; easing.type: Easing.OutBack } }
+
+                        Item {
+                            id: flyout
+                            width: parent.width
+                            height: win.powerOpen ? 3 * 36 + 2 * 8 : 0
+                            clip: true
+                            opacity: win.powerOpen ? 1 : 0
+                            Behavior on height  { NumberAnimation { duration: 300; easing.type: Easing.OutBack } }
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                            Column {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 8
+                                Dial { icon: "lock"; on: true; accent: Qt.rgba(1, 1, 1, 0.16)
+                                    onClicked: { win.powerOpen = false; root.sh(["loginctl", "lock-session"]); } }
+                                Dial { icon: "restart_alt"; on: true; accent: Qt.rgba(1, 1, 1, 0.16)
+                                    onClicked: root.sh(["systemctl", "reboot"]) }
+                                Dial { icon: "power_settings_new"; on: true; accent: "#FF5A6E"
+                                    onClicked: root.sh(["systemctl", "poweroff"]) }
+                            }
+                        }
+                        Grad {
+                            width: 40; height: 40
+                            radius: win.powerOpen ? 20 : 14
+                            Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                            scale: pma.pressed ? 0.9 : 1
+                            Behavior on scale { NumberAnimation { duration: 110 } }
+                            Ic { anchors.centerIn: parent; text: win.powerOpen ? "close" : "power_settings_new"; font.pixelSize: 21 }
+                            MouseArea { id: pma; anchors.fill: parent; onClicked: win.powerOpen = !win.powerOpen }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

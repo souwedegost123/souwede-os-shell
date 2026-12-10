@@ -1,0 +1,112 @@
+import QtQuick
+import QtQuick.Layouts
+import Caelestia.Config
+import qs.components
+import qs.components.filedialog
+import qs.services
+import qs.modules.dashboard.dash
+import qs.modules.dashboard.dash.widgets
+
+GridLayout {
+    id: root
+
+    required property ScreenState screenState
+    required property FileDialog facePicker
+
+    rowSpacing: Tokens.spacing.medium
+    columnSpacing: Tokens.spacing.medium
+
+    Rect {
+        Layout.column: 2
+        Layout.columnSpan: 3
+        Layout.preferredWidth: Tokens.sizes.dashboard.userWidth
+        Layout.fillHeight: true
+
+        radius: Tokens.rounding.extraLarge
+
+        User {
+            id: user
+
+            screenState: root.screenState
+            facePicker: root.facePicker
+        }
+    }
+
+    Rect {
+        Layout.row: 0
+        Layout.columnSpan: 2
+        Layout.preferredWidth: Tokens.sizes.dashboard.weatherWidth
+        Layout.preferredHeight: weather.implicitHeight
+
+        radius: Tokens.rounding.extraLarge * 1.5
+
+        SmallWeather {
+            id: weather
+        }
+    }
+
+    Rect {
+        Layout.row: 1
+        Layout.column: 0
+        Layout.columnSpan: 2
+        Layout.preferredWidth: Tokens.sizes.dashboard.dateTimeWidth * 1.4
+        Layout.fillHeight: true
+
+        radius: Tokens.rounding.large
+        color: "transparent"
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: Tokens.spacing.small
+
+            StackedClock {
+                Layout.fillHeight: true
+                Layout.preferredWidth: height / 1.25
+            }
+
+            DateBlob {
+                Layout.fillHeight: true
+                Layout.preferredWidth: height / 0.95
+            }
+        }
+    }
+
+    Item {
+        Layout.row: 1
+        Layout.column: 2
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+    }
+
+    Rect {
+        Layout.row: 1
+        Layout.column: 4
+        Layout.preferredWidth: resources.implicitWidth
+        Layout.fillHeight: true
+
+        radius: Tokens.rounding.large
+
+        Resources {
+            id: resources
+        }
+    }
+
+    Rect {
+        Layout.row: 0
+        Layout.column: 5
+        Layout.rowSpan: 2
+        Layout.preferredWidth: media.implicitWidth
+        Layout.fillHeight: true
+
+        radius: Tokens.rounding.extraLarge * 2
+
+        Media {
+            id: media
+        }
+    }
+
+    component Rect: StyledRect {
+        color: Colours.tPalette.m3surfaceContainer
+    }
+}

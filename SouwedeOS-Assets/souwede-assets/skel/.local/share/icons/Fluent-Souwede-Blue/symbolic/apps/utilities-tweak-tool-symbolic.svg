@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" version="1.1" viewBox="0 0 16 16">
+ <circle cx="8" cy="8" r="7.6" fill="#D5E7F7" /><g transform="translate(1.76 1.76) scale(0.78)" filter="url(#material-you-tonal-color)"><g fill="#363636">
+  <path d="m3.5 1c-1.939 0-3.5 1.561-3.5 3.5s1.561 3.5 3.5 3.5h9c1.939 0 3.5-1.561 3.5-3.5s-1.561-3.5-3.5-3.5h-9zm0 1h9c1.385 0 2.5 1.115 2.5 2.5s-1.115 2.5-2.5 2.5h-9c-1.385 0-2.5-1.115-2.5-2.5s1.115-2.5 2.5-2.5z" />
+  <circle cx="3.5" cy="4.5" r="1.5" />
+  <path d="m3.5 9c-1.9385 0-3.5 1.5616-3.5 3.5 2.9606e-16 1.9385 1.5615 3.5 3.5 3.5h9c1.9385 0 3.5-1.5616 3.5-3.5 0-1.9385-1.5615-3.5-3.5-3.5h-9zm9 2a1.5 1.5 0 0 1 1.5 1.5 1.5 1.5 0 0 1-1.5 1.5 1.5 1.5 0 0 1-1.5-1.5 1.5 1.5 0 0 1 1.5-1.5z" />
+ </g>
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

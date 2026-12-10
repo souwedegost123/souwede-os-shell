@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><rect x="6.0001" y="6.0001" width="52" height="52" rx="7.9999" ry="7.9999" fill="#f2f2f2" stop-color="#000000" stroke-width="3.7796" />
+ <g transform="matrix(2.3259 0 0 2.3259 12.923 13.538)">
+  <path d="m1.3229 10.319v3.1749a6.879 1.5875 0 0 0 6.879 1.5875 6.879 1.5875 0 0 0 6.879-1.5875v-3.1749z" fill="#dbdbdb" />
+  <ellipse cx="8.2019" cy="10.319" rx="6.879" ry="1.5875" fill="#c2c2c2" />
+  <path d="m1.3229 6.3499v3.1749a6.879 1.5875 0 0 0 6.879 1.5875 6.879 1.5875 0 0 0 6.879-1.5875v-3.1749z" fill="#dbdbdb" />
+  <ellipse cx="8.2019" cy="6.3499" rx="6.879" ry="1.5875" fill="#c2c2c2" />
+  <path transform="scale(.26458)" d="m5 9v12a26 6 0 0 0 26 6 26 6 0 0 0 26-6v-12z" fill="#dbdbdb" />
+  <ellipse cx="8.2019" cy="2.3812" rx="6.879" ry="1.5875" fill="#c2c2c2" />
+  <path transform="matrix(.26458 0 0 .26458 -.26458 -.52916)" d="m8 13.293v12.01a26 6 0 0 0 2 0.88281v-11.992a26 6 0 0 1-2-0.90039zm0 15v12.01a26 6 0 0 0 2 0.88281v-11.992a26 6 0 0 1-2-0.90039zm0 15v12.01a26 6 0 0 0 2 0.88281v-11.992a26 6 0 0 1-2-0.90039z" fill="#ffffff" opacity=".35" />
+  <path transform="matrix(.26458 0 0 .26458 -.26458 -.52916)" d="m11 14.525v12.002a26 6 0 0 0 5 1.1992v-12.006a26 6 0 0 1-5-1.1953zm0 15v12.002a26 6 0 0 0 5 1.1992v-12.006a26 6 0 0 1-5-1.1953zm0 15v12.002a26 6 0 0 0 5 1.1992v-12.006a26 6 0 0 1-5-1.1953z" fill="#ffffff" opacity=".35" />
+ </g>
+ <g transform="matrix(1.6 0 0 1.6 -8.199 -9.1482)">
+  <path d="m37 31.968a5.0001 4.9686 0 1 1-10 0 5.0001 4.9686 0 1 1 10 0z" fill="#57d747" stroke-width=".99685" />
+  <path d="m35 32-5 2.4999v-4.9999l2.5 1.25z" fill="#ffffff" />
+ </g>
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 16.933 16.933">
+ <circle cx="8.4665" cy="8.4665" r="8.04317" fill="#D5E7F7" /><g transform="translate(1.86263 1.86263) scale(0.78)" filter="url(#material-you-tonal-color)"><g transform="matrix(.49999 0 0 .49999 -18.605 -16.423)">
+  <rect x="40.386" y="36.022" width="27.517" height="27.517" rx="4.2333" ry="4.2333" enable-background="new" fill="#f2f2f2" style="paint-order:normal" />
+  <path d="m42.495 41.728h9.8099v-2.4654l3.6787 3.6981-3.6787 3.6981v-2.4654h-9.8099z" fill="#483e37" stroke="#483e37" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="11.7" stroke-width=".47354" />
+  <path d="m44.503 58.77h3.4875l15.694-17.979h-3.4875z" fill="#118ab2" stroke="#118ab2" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="11.7" stroke-width=".71568" />
+  <path d="m52.484 55.362h9.8099v-2.4654l3.6787 3.6981-3.6787 3.6981v-2.4654h-9.8099z" fill="#483e37" stroke="#483e37" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="11.7" stroke-width=".47354" />
+ </g>
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

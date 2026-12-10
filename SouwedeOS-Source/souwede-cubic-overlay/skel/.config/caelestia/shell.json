@@ -1,0 +1,111 @@
+{
+    "appearance": {
+        "transparency": {
+            "enabled": false
+        }
+    },
+    "background": {
+        "desktopClock": {
+            "enabled": true,
+            "position": "top-left"
+        },
+        "visualiser": {
+            "autoHide": false,
+            "blur": false,
+            "enabled": true,
+            "rounding": 1.4,
+            "spacing": 1.2
+        },
+        "wallpaperEnabled": true
+    },
+    "bar": {
+        "entries": [
+            {
+                "id": "logo",
+                "enabled": true
+            },
+            {
+                "id": "workspaces",
+                "enabled": true
+            },
+            {
+                "id": "spacer",
+                "enabled": true
+            },
+            {
+                "id": "tray",
+                "enabled": true
+            },
+            {
+                "id": "runningApps",
+                "enabled": true
+            },
+            {
+                "id": "clockWidget",
+                "enabled": true
+            },
+            {
+                "id": "statusIcons",
+                "enabled": true
+            },
+            {
+                "id": "power",
+                "enabled": true
+            }
+        ],
+        "persistent": true,
+        "showOnHover": false
+    },
+    "dashboard": {
+        "enabled": false,
+        "showOnHover": false
+    },
+    "general": {
+        "apps": {
+            "audio": [
+                "pavucontrol"
+            ],
+            "explorer": [
+                "nautilus"
+            ],
+            "terminal": [
+                "kitty"
+            ]
+        },
+        "logo": "/home/souwede/.local/share/icons/souwede-brand/start-menu.png"
+    },
+    "launcher": {
+        "enabled": false,
+        "favouriteApps": [
+            "ulauncher"
+        ],
+        "hiddenApps": [
+            "ulauncher"
+        ],
+        "showOnHover": false
+    },
+    "osd": {
+        "enabled": true
+    },
+    "paths": {
+        "wallpaperDir": "/home/souwede/Pictures/Wallpapers/Souwede"
+    },
+    "sidebar": {
+        "dragThreshold": 80,
+        "enabled": true,
+        "showOnHover": true
+    },
+    "utilities": {
+        "cards": {
+            "keepAwake": false,
+            "quickToggles": true,
+            "recorder": false
+        },
+        "quickToggles": [
+            {
+                "id": "battery",
+                "enabled": true
+            }
+        ]
+    }
+}

@@ -1,0 +1,319 @@
+//@ pragma UseQApplication
+// Pastel Rail — a floating "widget stack" sidebar for Quickshell
+// Inspired by Pixel / Material You widget screens: blobby tiles, cookie clock,
+// stacked time, dial toggles that morph circle <-> squircle.
+//
+// Run:  qs -p ~/.config/quickshell/pastel-rail/shell.qml
+// Needs: quickshell, wpctl (pipewire), nmcli, bluetoothctl (all optional),
+//        font "Material Symbols Rounded" (ttf-material-symbols-variable)
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+import QtQuick.Layouts
+
+ShellRoot {
+    id: root
+
+    // ───────── palette ─────────
+    readonly property color rail:   "#231B19"
+    readonly property color peach:  "#F5B8A5"
+    readonly property color cream:  "#F8E7DA"
+    readonly property color sage:   "#BCD9D0"
+    readonly property color sky:    "#B7CBF2"
+    readonly property color lilac:  "#D8C9F0"
+    readonly property color butter: "#F6DE9C"
+    readonly property color ink:    "#2A211F"
+
+    // ───────── live state ─────────
+    property bool wifiOn: true
+    property bool btOn: false
+    property bool dnd: false           // local toggle (hook to mako/swaync if you like)
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Seconds
+        property int hours: date.getHours()
+        property int minutes: date.getMinutes()
+        property int seconds: date.getSeconds()
+    }
+
+    // one poll for everything
+    Process {
+        id: poll
+        command: ["sh", "-c",
+            "echo wifi=$(nmcli radio wifi 2>/dev/null);" +
+            "echo bt=$(bluetoothctl show 2>/dev/null | grep -c 'Powered: yes')"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.split("\n");
+                for (const l of lines) {
+                    const i = l.indexOf("=");
+                    if (i < 0) continue;
+                    const k = l.slice(0, i), v = l.slice(i + 1).trim();
+                    if (k === "wifi") root.wifiOn = (v === "enabled");
+                    else if (k === "bt") root.btOn = (v === "1");
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 2000; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: poll.running = true
+    }
+
+    function sh(cmd) { Quickshell.execDetached(cmd); }
+
+    // ───────── reusable pieces ─────────
+    component Ic: Text {
+        font.family: "Material Symbols Rounded"
+        font.pixelSize: 20
+        color: "#2A211F"
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    component Tile: Rectangle {
+        id: t
+        property int idx: 0
+        property bool shown: false
+        radius: 28
+        opacity: shown ? 1 : 0
+        scale: hov.hovered ? 1.04 : 1
+        Behavior on scale   { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: 350 + t.idx * 90 } }
+        transform: Translate {
+            y: t.shown ? 0 : 26
+            Behavior on y { NumberAnimation { duration: 450 + t.idx * 90; easing.type: Easing.OutCubic } }
+        }
+        HoverHandler { id: hov }
+    }
+
+    // round dial button that morphs circle <-> squircle
+    component Dial: Rectangle {
+        id: b
+        property string icon
+        property bool on: false
+        property color accent: "#F5B8A5"
+        signal clicked()
+        implicitWidth: 30; implicitHeight: 30
+        radius: on ? width / 2 : 11
+        color: on ? accent : Qt.rgba(0, 0, 0, 0.13)
+        Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on color  { ColorAnimation { duration: 200 } }
+        scale: press.pressed ? 0.88 : 1
+        Behavior on scale { NumberAnimation { duration: 120 } }
+        Ic { anchors.centerIn: parent; text: b.icon; font.pixelSize: 17 }
+        MouseArea { id: press; anchors.fill: parent; onClicked: b.clicked() }
+    }
+
+    // ───────── the rail, one per screen ─────────
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: modelData
+
+            anchors { left: true; top: true; bottom: true }
+            margins { left: 10; top: 10; bottom: 10 }
+            implicitWidth: 88
+            exclusiveZone: 98
+            color: "transparent"
+
+            property bool shown: false
+            property bool powerOpen: false
+            Component.onCompleted: shown = true
+
+            Rectangle {
+                id: shell
+                width: 88
+                height: parent.height
+                radius: 40
+                color: root.rail
+                x: win.shown ? 0 : -width - 24
+                Behavior on x { NumberAnimation { duration: 600; easing.type: Easing.OutExpo } }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 8
+
+                    // 1 ── stacked time
+                    Tile {
+                        idx: 0; shown: win.shown
+                        color: root.peach
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 104
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -6
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "hh")
+                                font.pixelSize: 42; font.weight: Font.Black
+                                color: root.ink
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "mm")
+                                font.pixelSize: 42; font.weight: Font.Black
+                                color: Qt.rgba(0.16, 0.13, 0.12, 0.38)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                        }
+                    }
+
+                    // 2 ── cookie analog clock
+                    Tile {
+                        idx: 1; shown: win.shown
+                        color: "transparent"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 72
+
+                        Canvas {
+                            id: cookie
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.reset();
+                                const cx = width / 2, cy = height / 2, R = width / 2;
+                                ctx.beginPath();
+                                for (let i = 0; i <= 360; i++) {
+                                    const a = i * Math.PI / 180;
+                                    const r = R * (0.93 + 0.07 * Math.cos(10 * a));
+                                    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+                                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                }
+                                ctx.closePath();
+                                ctx.fillStyle = root.sage;
+                                ctx.fill();
+                            }
+                        }
+                        // ticks
+                        Repeater {
+                            model: 4
+                            Rectangle {
+                                required property int index
+                                width: 3; height: 3; radius: 2
+                                color: Qt.rgba(0.16, 0.13, 0.12, 0.45)
+                                x: parent.width / 2 - 1.5 + 27 * Math.sin(index * Math.PI / 2)
+                                y: parent.height / 2 - 1.5 - 27 * Math.cos(index * Math.PI / 2)
+                            }
+                        }
+                        // hour
+                        Rectangle {
+                            width: 5; height: 17; radius: 3; color: root.ink
+                            x: parent.width / 2 - width / 2; y: parent.height / 2 - height
+                            transformOrigin: Item.Bottom
+                            rotation: ((clock.hours % 12) + clock.minutes / 60) * 30
+                        }
+                        // minute
+                        Rectangle {
+                            width: 4; height: 25; radius: 2; color: root.ink
+                            x: parent.width / 2 - width / 2; y: parent.height / 2 - height
+                            transformOrigin: Item.Bottom
+                            rotation: clock.minutes * 6
+                        }
+                        // second dot
+                        Rectangle {
+                            width: 6; height: 30; color: "transparent"
+                            x: parent.width / 2 - width / 2; y: parent.height / 2 - height
+                            transformOrigin: Item.Bottom
+                            rotation: clock.seconds * 6
+                            Behavior on rotation { enabled: clock.seconds !== 0; NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                            Rectangle { width: 6; height: 6; radius: 3; color: "#E0603F"; anchors.top: parent.top }
+                        }
+                        Rectangle { width: 7; height: 7; radius: 4; color: root.ink; anchors.centerIn: parent }
+                    }
+
+                    // 3 ── date pill
+                    Tile {
+                        idx: 2; shown: win.shown
+                        color: root.lilac
+                        radius: 24
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 62
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -2
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "ddd").toUpperCase()
+                                font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2
+                                color: Qt.rgba(0.16, 0.13, 0.12, 0.6)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "d")
+                                font.pixelSize: 28; font.weight: Font.Black
+                                color: root.ink
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                        }
+                    }
+
+                    // 4 ── dial toggles
+                    Tile {
+                        idx: 3; shown: win.shown
+                        color: root.cream
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 76
+                        Grid {
+                            anchors.centerIn: parent
+                            columns: 2; spacing: 6
+                            Dial { icon: root.wifiOn ? "wifi" : "wifi_off"; on: root.wifiOn; accent: root.sky
+                                onClicked: { root.wifiOn = !root.wifiOn; root.sh(["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]); } }
+                            Dial { icon: "bluetooth"; on: root.btOn; accent: root.lilac
+                                onClicked: { root.btOn = !root.btOn; root.sh(["bluetoothctl", "power", root.btOn ? "on" : "off"]); } }
+                            Dial { icon: root.dnd ? "do_not_disturb_on" : "notifications"; on: root.dnd; accent: root.peach
+                                onClicked: root.dnd = !root.dnd }
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    // 7 ── power (expands upward)
+                    Rectangle {
+                        id: power
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: win.powerOpen ? 152 : 56
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
+                        radius: 28
+                        color: win.powerOpen ? "#3A2E2B" : root.ink
+                        Behavior on color { ColorAnimation { duration: 200 } }
+                        clip: true
+
+                        Dial {
+                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 }
+                            icon: "lock"; on: true; accent: root.sage
+                            width: 36; height: 36
+                            opacity: win.powerOpen ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
+                            onClicked: { win.powerOpen = false; root.sh(["loginctl", "lock-session"]); }
+                        }
+                        Dial {
+                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 54 }
+                            icon: "restart_alt"; on: true; accent: root.butter
+                            width: 36; height: 36
+                            opacity: win.powerOpen ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
+                            onClicked: root.sh(["systemctl", "reboot"])
+                        }
+                        Rectangle {
+                            width: 40; height: 40; radius: win.powerOpen ? 20 : 14
+                            Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                            color: root.peach
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
+                            Ic { anchors.centerIn: parent; text: "power_settings_new" }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: win.powerOpen ? root.sh(["systemctl", "poweroff"]) : (win.powerOpen = true)
+                                onPressAndHold: win.powerOpen = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

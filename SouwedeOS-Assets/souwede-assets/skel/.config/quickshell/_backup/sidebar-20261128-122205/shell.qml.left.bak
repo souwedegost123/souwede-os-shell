@@ -1,0 +1,451 @@
+//@ pragma UseQApplication
+// Glass Rail — neumorphic blue/purple glass sidebar for Quickshell (right edge)
+// time · weather · date · CPU/RAM/storage · wifi/bluetooth · power
+//
+// Run:   qs -p ~/.config/quickshell/glass-rail/shell.qml
+// Needs: quickshell, curl (weather), nmcli, bluetoothctl (optional),
+//        font "Material Symbols Rounded" (ttf-material-symbols-variable)
+//
+// Hyprland blur behind the rail:  layerrule = blur, quickshell
+//                                 layerrule = ignorealpha 0.1, quickshell
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+import QtQuick.Layouts
+
+ShellRoot {
+    id: root
+
+    // ───────── settings ─────────
+    property bool   fahrenheit: true
+    property string weatherLoc: ""        // "" = auto by IP, or e.g. "Bismarck"
+    property real   uiScale: 1.0          // extra manual scale
+
+    // ───────── live state ─────────
+    property int  cpu: 0
+    property int  ram: 0
+    property int  disk: 0
+    property bool wifiOn: true
+    property bool btOn: false
+    property int  temp: 72
+    property string wxKind: "partly"      // clear | partly | cloud | rain | snow | storm
+    property var  _cpuPrev: null
+
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+
+    // ───────── system poll ─────────
+    Process {
+        id: poll
+        command: ["sh", "-c",
+            "echo cpu=$(head -1 /proc/stat);" +
+            "echo mem=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf \"%d\",(t-a)*100/t}' /proc/meminfo);" +
+            "echo disk=$(df / --output=pcent | tail -1 | tr -dc 0-9);" +
+            "echo wifi=$(nmcli radio wifi 2>/dev/null);" +
+            "echo bt=$(bluetoothctl show 2>/dev/null | grep -c 'Powered: yes')"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const l of text.split("\n")) {
+                    const i = l.indexOf("=");
+                    if (i < 0) continue;
+                    const k = l.slice(0, i), v = l.slice(i + 1).trim();
+                    if (k === "cpu") {
+                        const n = v.split(/\s+/).slice(1).map(Number);
+                        const idle = n[3] + n[4];
+                        let total = 0;
+                        for (let j = 0; j < 8; j++) total += n[j];
+                        if (root._cpuPrev) {
+                            const dt = total - root._cpuPrev.t, di = idle - root._cpuPrev.i;
+                            if (dt > 0) root.cpu = Math.round(100 * (dt - di) / dt);
+                        }
+                        root._cpuPrev = { t: total, i: idle };
+                    }
+                    else if (k === "mem")  root.ram  = parseInt(v) || 0;
+                    else if (k === "disk") root.disk = parseInt(v) || 0;
+                    else if (k === "wifi") root.wifiOn = (v === "enabled");
+                    else if (k === "bt")   root.btOn = (v === "1");
+                }
+            }
+        }
+    }
+    Timer { interval: 2000; running: true; repeat: true; triggeredOnStart: true; onTriggered: poll.running = true }
+
+    // ───────── weather (wttr.in) ─────────
+    function kindOf(code) {
+        code = parseInt(code);
+        if (code === 113) return "clear";
+        if (code === 116) return "partly";
+        if ([119, 122, 143, 248, 260].indexOf(code) >= 0) return "cloud";
+        if ([179, 182, 185, 227, 230, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377, 392, 395].indexOf(code) >= 0) return "snow";
+        if (code === 200 || code === 386 || code === 389) return "storm";
+        return "rain";
+    }
+    Process {
+        id: wx
+        command: ["sh", "-c", "curl -s -m 8 'https://wttr.in/" + root.weatherLoc + "?format=j1'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const c = JSON.parse(text).current_condition[0];
+                    root.temp = parseInt(root.fahrenheit ? c.temp_F : c.temp_C);
+                    root.wxKind = root.kindOf(c.weatherCode);
+                } catch (e) { /* offline: keep last values */ }
+            }
+        }
+    }
+    Timer { interval: 1200000; running: true; repeat: true; triggeredOnStart: true; onTriggered: wx.running = true }
+
+    function sh(cmd) { Quickshell.execDetached(cmd); }
+
+    // ───────── reusable pieces ─────────
+    component Ic: Text {
+        font.family: "Material Symbols Rounded"
+        font.pixelSize: 22
+        color: "white"
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    // frosted glass tile, soft highlight + hairline border (neumorphic feel)
+    component Glass: Rectangle {
+        id: t
+        property int idx: 0
+        property bool shown: false
+        radius: 30
+        color: Qt.rgba(1, 1, 1, 0.055)
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.11)
+        opacity: shown ? 1 : 0
+        scale: hov.hovered ? 1.03 : 1
+        Behavior on scale   { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: 350 + t.idx * 90 } }
+        transform: Translate {
+            x: t.shown ? 0 : 30
+            Behavior on x { NumberAnimation { duration: 500 + t.idx * 90; easing.type: Easing.OutCubic } }
+        }
+        HoverHandler { id: hov }
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.09) }
+                GradientStop { position: 0.6; color: "transparent" }
+            }
+        }
+    }
+
+    // blue -> violet gradient fill (diagonal-ish via two layers)
+    component Grad: Rectangle {
+        property color c1: "#2E8CFF"
+        property color c2: "#3A44F2"
+        property color c3: "#7A36F0"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: c1 }
+            GradientStop { position: 0.55; color: c2 }
+            GradientStop { position: 1.0; color: c3 }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 1.0; color: Qt.rgba(0.70, 0.25, 1.0, 0.45) }
+            }
+        }
+    }
+
+    component Dial: Rectangle {
+        id: b
+        property string icon
+        property bool on: false
+        property color accent: "#0A6CFF"
+        signal clicked()
+        implicitWidth: 42; implicitHeight: 42
+        radius: on ? width / 2 : 14
+        color: on ? accent : Qt.rgba(1, 1, 1, 0.10)
+        Behavior on radius { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
+        Behavior on color  { ColorAnimation { duration: 220 } }
+        scale: press.pressed ? 0.88 : 1
+        Behavior on scale { NumberAnimation { duration: 120 } }
+        Ic { anchors.centerIn: parent; text: b.icon; font.pixelSize: 22 }
+        MouseArea { id: press; anchors.fill: parent; onClicked: b.clicked() }
+    }
+
+    component StatRow: Item {
+        id: r
+        property string icon
+        property string label
+        property int value: 0
+        property color c1: "#3E8BFF"
+        property color c2: "#2BA3FF"
+        Layout.fillWidth: true
+        implicitHeight: 38
+        Ic { id: ic; text: r.icon; font.pixelSize: 24; color: "#DCE6FF"; anchors { left: parent.left; verticalCenter: parent.verticalCenter } }
+        Item {
+            anchors { left: ic.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
+            height: 36
+            Text { text: r.label; color: "white"; font.pixelSize: 13; font.weight: Font.Medium; anchors.left: parent.left; anchors.top: parent.top }
+            Text { text: r.value + "%"; color: "white"; font.pixelSize: 13; font.weight: Font.DemiBold; anchors.right: parent.right; anchors.top: parent.top }
+            Rectangle {
+                id: track
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 11; radius: 6
+                color: Qt.rgba(1, 1, 1, 0.08)
+                Rectangle {
+                    height: parent.height; radius: 6
+                    width: Math.max(height, parent.width * r.value / 100)
+                    Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: r.c1 }
+                        GradientStop { position: 1; color: r.c2 }
+                    }
+                }
+            }
+        }
+    }
+
+    // hand-drawn weather glyph
+    component WeatherIcon: Item {
+        id: w
+        property string kind: "partly"
+        implicitWidth: 66; implicitHeight: 52
+        readonly property bool hasSun: kind === "clear" || kind === "partly"
+        readonly property bool hasCloud: kind !== "clear"
+        readonly property color cloudCol: (kind === "rain" || kind === "storm" || kind === "cloud") ? "#C3D0EE" : "#EAF2FF"
+
+        Rectangle {
+            visible: w.hasSun
+            width: w.kind === "clear" ? 46 : 34; height: width; radius: width / 2
+            x: w.kind === "clear" ? 10 : 0; y: w.kind === "clear" ? 3 : 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#FFD84A" }
+                GradientStop { position: 1; color: "#FF9F1C" }
+            }
+            Behavior on width { NumberAnimation { duration: 300 } }
+        }
+        Item {
+            visible: w.hasCloud
+            x: 12; y: 12; width: 54; height: 34
+            Rectangle { x: 0;  y: 12; width: 54; height: 22; radius: 11; color: w.cloudCol }
+            Rectangle { x: 8;  y: 4;  width: 22; height: 22; radius: 11; color: w.cloudCol }
+            Rectangle { x: 20; y: 0;  width: 28; height: 28; radius: 14; color: w.cloudCol }
+        }
+        Repeater {
+            model: (w.kind === "rain" || w.kind === "storm") ? 3 : 0
+            Rectangle {
+                required property int index
+                width: 3; height: 9; radius: 2; color: "#5AB0FF"
+                x: 22 + index * 11; y: 42 + (index % 2) * 3
+                rotation: 15
+            }
+        }
+        Repeater {
+            model: w.kind === "snow" ? 3 : 0
+            Rectangle {
+                required property int index
+                width: 5; height: 5; radius: 3; color: "white"
+                x: 22 + index * 11; y: 43 + (index % 2) * 4
+            }
+        }
+    }
+
+    // ───────── the rail, one per screen ─────────
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: modelData
+
+            readonly property real u: Math.min(1.0, (modelData.height - 40) / 790) * root.uiScale
+            readonly property int baseW: 168
+
+            anchors { left: true }
+            margins { left: 12 }
+            implicitWidth: Math.ceil(baseW * u)
+            implicitHeight: Math.ceil(content.height * u)
+            exclusiveZone: 0
+            color: "transparent"
+
+            property bool shown: false
+            property bool powerOpen: false
+            Component.onCompleted: shown = true
+
+            Timer { id: closePower; interval: 5000; onTriggered: win.powerOpen = false }
+            onPowerOpenChanged: if (powerOpen) closePower.restart()
+
+            Item {
+                id: content
+                width: win.baseW
+                height: col.implicitHeight + 24
+                scale: win.u
+                transformOrigin: Item.TopLeft
+                x: win.shown ? 0 : -win.implicitWidth - 30
+                Behavior on x { NumberAnimation { duration: 650; easing.type: Easing.OutExpo } }
+
+                // glass shell
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 46
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.14)
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Qt.rgba(0.20, 0.30, 0.75, 0.40) }
+                        GradientStop { position: 1.0; color: Qt.rgba(0.10, 0.12, 0.45, 0.55) }
+                    }
+                }
+
+                ColumnLayout {
+                    id: col
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                    spacing: 10
+
+                    // 1 ── gradient time
+                    Glass {
+                        idx: 0; shown: win.shown
+                        color: "transparent"; border.width: 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 150
+                        Grad { anchors.fill: parent; radius: 32 }
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -10
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "hh")
+                                font.pixelSize: 62; font.weight: Font.Bold; color: "white"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "mm")
+                                font.pixelSize: 62; font.weight: Font.Bold; color: Qt.rgba(1, 1, 1, 0.78)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                        }
+                    }
+
+                    // 2 ── weather
+                    Glass {
+                        idx: 1; shown: win.shown
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 114
+                        WeatherIcon {
+                            kind: root.wxKind
+                            anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+                        }
+                        Text {
+                            text: root.temp + "°"
+                            font.pixelSize: 32; font.weight: Font.DemiBold; color: "white"
+                            anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
+                        }
+                    }
+
+                    // 3 ── date
+                    Glass {
+                        idx: 2; shown: win.shown
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 100
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -2
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "ddd").toUpperCase()
+                                font.pixelSize: 17; font.weight: Font.DemiBold; color: Qt.rgba(1, 1, 1, 0.9)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                            Text {
+                                text: Qt.formatDateTime(clock.date, "d")
+                                font.pixelSize: 50; font.weight: Font.Bold; color: "white"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                        }
+                    }
+
+                    Rectangle { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 120; height: 1; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                    // 4 ── system stats
+                    Glass {
+                        idx: 3; shown: win.shown
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 172
+                        ColumnLayout {
+                            anchors { fill: parent; margins: 14 }
+                            spacing: 14
+                            StatRow { icon: "memory";  label: "CPU";     value: root.cpu;  c1: "#7B4DFF"; c2: "#9A5CFF" }
+                            StatRow { icon: "developer_board"; label: "RAM"; value: root.ram; c1: "#3E8BFF"; c2: "#4FA0FF" }
+                            StatRow { icon: "database"; label: "Storage"; value: root.disk; c1: "#2B95FF"; c2: "#33B0FF" }
+                        }
+                    }
+
+                    Rectangle { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 120; height: 1; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                    // 5 ── wifi + bluetooth
+                    Glass {
+                        idx: 4; shown: win.shown
+                        radius: 34
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 72
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 14
+                            Dial {
+                                icon: root.wifiOn ? "wifi" : "wifi_off"; on: root.wifiOn; accent: "#0A6CFF"
+                                width: 46; height: 46
+                                onClicked: { root.wifiOn = !root.wifiOn; root.sh(["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]); }
+                            }
+                            Dial {
+                                icon: root.btOn ? "bluetooth" : "bluetooth_disabled"; on: root.btOn; accent: "#7B3CF2"
+                                width: 46; height: 46
+                                onClicked: { root.btOn = !root.btOn; root.sh(["bluetoothctl", "power", root.btOn ? "on" : "off"]); }
+                            }
+                        }
+                    }
+
+                    // 6 ── power (tap: lock / reboot / shutdown)
+                    Glass {
+                        id: power
+                        idx: 5; shown: win.shown
+                        color: "transparent"; border.width: 0
+                        radius: 32
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 68
+                        Grad { anchors.fill: parent; radius: 32; c1: "#3A7CFF"; c2: "#4A55F5"; c3: "#7E3BF0" }
+
+                        Ic {
+                            anchors.centerIn: parent
+                            text: "power_settings_new"; font.pixelSize: 34
+                            opacity: win.powerOpen ? 0 : 1
+                            scale: win.powerOpen ? 0.5 : 1
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                            Behavior on scale   { NumberAnimation { duration: 250; easing.type: Easing.OutBack } }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !win.powerOpen
+                            onClicked: win.powerOpen = true
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 8
+                            opacity: win.powerOpen ? 1 : 0
+                            scale: win.powerOpen ? 1 : 0.7
+                            Behavior on opacity { NumberAnimation { duration: 220 } }
+                            Behavior on scale   { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
+                            Dial { icon: "lock"; on: true; accent: Qt.rgba(1, 1, 1, 0.22); width: 38; height: 38
+                                enabled: win.powerOpen
+                                onClicked: { win.powerOpen = false; root.sh(["loginctl", "lock-session"]); } }
+                            Dial { icon: "restart_alt"; on: true; accent: Qt.rgba(1, 1, 1, 0.22); width: 38; height: 38
+                                enabled: win.powerOpen
+                                onClicked: root.sh(["systemctl", "reboot"]) }
+                            Dial { icon: "power_settings_new"; on: true; accent: "#FF5A6E"; width: 38; height: 38
+                                enabled: win.powerOpen
+                                onClicked: root.sh(["systemctl", "poweroff"]) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

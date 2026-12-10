@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ns1="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:ns2="http://www.inkscape.org/namespaces/inkscape" xmlns:ns4="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" width="64" height="64" version="1.1" viewBox="0 0 64 64" id="svg8" ns1:docname="binance.svg" ns2:version="0.92.5 (2060ec1f9f, 2020-04-08)">
+  <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><rect x="5" y="5" width="54" height="54" rx="27" ry="27" fill="#fdcf71" id="rect4" />
+  <path d="M 23.795127,32 20.429024,35.389479 17.039546,32 20.429024,28.610521 Z M 32,23.795127 l 5.797176,5.797175 3.389477,-3.389478 -5.797175,-5.7738 -3.389479,-3.389478 -3.389477,3.389478 -5.7738,5.7738 3.389478,3.389478 z M 43.570976,28.610521 40.204875,32 43.594352,35.389479 46.960453,32 Z M 32,40.204872 26.202825,34.407699 22.836722,37.797176 28.633898,43.594352 32,46.960453 35.389479,43.570976 41.186654,37.7738 37.797176,34.407699 Z M 32,35.389479 35.389479,32 32,28.610521 28.610523,32 Z" id="path4" ns2:connector-curvature="0" style="fill:#814b13;fill-opacity:1;stroke-width:0.45834726" />
+</g><defs id="defs12"><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs>
+  <ns1:namedview pagecolor="#ffffff" bordercolor="#666666" borderopacity="1" objecttolerance="10" gridtolerance="10" guidetolerance="10" ns2:pageopacity="0" ns2:pageshadow="2" ns2:window-width="1440" ns2:window-height="876" id="namedview10" showgrid="false" ns2:zoom="3.6875" ns2:cx="117.44423" ns2:cy="9.6024849" ns2:window-x="0" ns2:window-y="24" ns2:window-maximized="1" ns2:current-layer="svg8" />
+  <metadata id="metadata2">
+    <rdf:RDF>
+      <ns4:Work rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </ns4:Work>
+    </rdf:RDF>
+  </metadata>
+  </svg>

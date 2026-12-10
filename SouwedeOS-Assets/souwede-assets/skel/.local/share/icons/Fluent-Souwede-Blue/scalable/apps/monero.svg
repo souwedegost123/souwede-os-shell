@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><g transform="matrix(.96429 0 0 .96429 1.1429 1.1429)">
+  <circle cx="32" cy="32" r="28" clip-path="url(#clipPath826)" fill="#f60" />
+  <path d="m5 44h12v-20l15 15 15-15v20h13v18h-55z" clip-path="url(#clipPath856)" fill="#4d4d4d" />
+  <circle cx="32" cy="32" r="28" clip-path="url(#clipPath828)" fill="#f2f2f2" />
+ </g>
+</g><defs>
+  <clipPath id="clipPath856">
+   <circle cx="32" cy="32" r="28" />
+  </clipPath>
+  <clipPath id="clipPath828">
+   <path d="m3 41h11v-24l18 18 18-18v24h12v6h-18v-15l-12 12-12-12v15h-17z" />
+  </clipPath>
+  <clipPath id="clipPath826">
+   <path d="m3 44h14v-20l15 15 15-15v20h14v-41h-58z" />
+  </clipPath>
+ <style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs>
+ </svg>

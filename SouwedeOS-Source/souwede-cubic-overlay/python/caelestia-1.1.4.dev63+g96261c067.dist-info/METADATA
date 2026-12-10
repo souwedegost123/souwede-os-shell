@@ -1,0 +1,7 @@
+Metadata-Version: 2.5
+Name: caelestia
+Version: 1.1.4.dev63+g96261c067
+License-File: LICENSE
+Requires-Python: >=3.13
+Requires-Dist: materialyoucolor
+Requires-Dist: pillow

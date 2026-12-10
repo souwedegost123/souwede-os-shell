@@ -1,0 +1,7 @@
+singleton Theme Theme.qml
+singleton SystemInfo SystemInfo.qml
+DockButton DockButton.qml
+Glyph Glyph.qml
+PillSlider PillSlider.qml
+Ring Ring.qml
+Tile Tile.qml

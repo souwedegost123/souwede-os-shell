@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16.031" version="1.1" viewBox="0 0 16 16.031">
+ <circle cx="8" cy="8.0155" r="7.6" fill="#D5E7F7" /><g transform="translate(1.76 1.76341) scale(0.78)" filter="url(#material-you-tonal-color)"><path d="m8.0078-0.011719-5.9629 3.4414 5.9629 3.4434 5.9629-3.4434-5.9629-3.4414zm0 1.1543 3.9629 2.2871-3.9629 2.2871-3.9629-2.2871 3.9629-2.2871z" fill="#363636" opacity=".65" style="paint-order:normal" />
+ <path d="m0.99023 4.959 0.0078125 6.9727 5.9922 3.4199v-6.9277l-6-3.4648zm1.002 1.7344 3.998 2.3066v4.6309l-3.9941-2.2793-0.0039063-4.6582z" fill="#363636" style="paint-order:normal" />
+ <path d="m14.99 4.959-6 3.4648v6.9277l5.9922-3.4199 0.007812-6.9727zm-1.002 1.7344-0.005859 4.6582-3.9922 2.2793v-4.6309l3.998-2.3066z" fill="#363636" opacity=".35" style="paint-order:normal" />
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

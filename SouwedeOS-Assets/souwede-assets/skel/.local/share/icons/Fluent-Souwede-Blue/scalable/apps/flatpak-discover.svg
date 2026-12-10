@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><rect x="6.002" y="5.9718" width="52" height="52" rx="8.0014" ry="8.0014" fill="#1b91e5" stroke-width="3.7796" paint-order="stroke markers fill" />
+ <path class="ColorScheme-Text" d="m32 14.959-0.72734 0.44844-13.273 8.1047v16.975l14 8.5531 14-8.5531v-16.975zm0 3.2758v12.119l-1.3344 0.82031-9.8656-6.0867zm11.2 8.4984v12.179l-11.2 6.8469v-12.113z" fill="#ffffff" stroke-width="2.8" />
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs><style id="current-color-scheme" type="text/css">.ColorScheme-Text {
+            color:#232629;
+        }</style>
+ </svg>

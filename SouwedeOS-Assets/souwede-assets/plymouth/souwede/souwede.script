@@ -1,0 +1,78 @@
+# Souwede OS Plymouth theme (script module)
+
+# Background: soft lavender gradient, matches the light wallpaper
+Window.SetBackgroundTopColor(0.902, 0.922, 0.988);
+Window.SetBackgroundBottomColor(0.780, 0.831, 0.973);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+# Logo, scaled to ~20% of screen height, kept centred slightly above middle
+logo_img = Image("logo.png");
+logo_size = Math.Int(screen_h * 0.20);
+if (logo_size < 96) logo_size = 96;
+logo_img = logo_img.Scale(logo_size, logo_size);
+logo_sprite = Sprite(logo_img);
+logo_x = screen_w / 2 - logo_size / 2;
+logo_y = screen_h / 2 - logo_size / 2 - screen_h * 0.04;
+logo_sprite.SetPosition(logo_x, logo_y, 10);
+logo_sprite.SetOpacity(0);
+
+# Three loader dots under the logo
+dot_img = Image("dot.png");
+dot_size = Math.Int(screen_h * 0.016);
+if (dot_size < 10) dot_size = 10;
+dot_img = dot_img.Scale(dot_size, dot_size);
+dot_gap = dot_size * 2;
+dots_y = logo_y + logo_size + screen_h * 0.07;
+for (i = 0; i < 3; i++) {
+    dot[i] = Sprite(dot_img);
+    dot[i].SetPosition(screen_w / 2 - dot_size / 2 + (i - 1) * dot_gap, dots_y, 10);
+    dot[i].SetOpacity(0);
+}
+
+frame = 0;
+
+fun refresh_callback() {
+    frame++;
+    # fade logo in over ~0.6s (assuming ~50 fps)
+    fade = frame / 30;
+    if (fade > 1) fade = 1;
+    logo_sprite.SetOpacity(fade);
+    for (i = 0; i < 3; i++) {
+        phase = Math.Sin(frame / 8 - i * 0.9);
+        o = 0.30 + 0.70 * (phase + 1) / 2;
+        dot[i].SetOpacity(o * fade);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# Disk-unlock (LUKS) password prompt
+prompt_sprite = Sprite();
+bullet_sprite = Sprite();
+fun display_password_callback(prompt, bullets) {
+    prompt_img = Image.Text(prompt, 0.10, 0.17, 0.42);
+    prompt_sprite.SetImage(prompt_img);
+    prompt_sprite.SetPosition(screen_w / 2 - prompt_img.GetWidth() / 2, dots_y + dot_size * 3, 20);
+    shown = "";
+    for (i = 0; i < bullets; i++) shown += "*";
+    if (bullets == 0) shown = " ";
+    bullet_img = Image.Text(shown, 0.12, 0.30, 0.75);
+    bullet_sprite.SetImage(bullet_img);
+    bullet_sprite.SetPosition(screen_w / 2 - bullet_img.GetWidth() / 2, dots_y + dot_size * 3 + prompt_img.GetHeight() + 10, 20);
+}
+fun display_normal_callback() {
+    prompt_sprite.SetOpacity(0);
+    bullet_sprite.SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+# Status / messages (e.g. fsck output)
+msg_sprite = Sprite();
+fun message_callback(text) {
+    msg_img = Image.Text(text, 0.10, 0.17, 0.42);
+    msg_sprite.SetImage(msg_img);
+    msg_sprite.SetPosition(screen_w / 2 - msg_img.GetWidth() / 2, screen_h - msg_img.GetHeight() - screen_h * 0.05, 20);
+}
+Plymouth.SetMessageFunction(message_callback);

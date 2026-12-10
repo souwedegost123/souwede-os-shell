@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 64 64">
+ <circle cx="32" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.04 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><rect x="6" y="6" width="52" height="52" rx="8" ry="8" fill="#414141" fill-rule="evenodd" stop-color="#000000" style="paint-order:stroke fill markers" />
+ <g transform="matrix(1.076 0 0 1.076 -2.4517 -3.0643)" stroke-width="1.1739">
+  <path d="m24.839 21.435-8.1235 22.304 4.4022 1.7e-5 8.1235-22.304-4.4022-6e-6z" fill="#f47171" />
+  <path d="m30.826 21.435-8.1235 22.304 4.4022 1.8e-5 8.1235-22.304z" fill="#f4dd6c" />
+  <path d="m36.813 21.435-8.1235 22.304 4.4022 1.7e-5 8.1235-22.304z" fill="#6add55" />
+  <path d="m42.917 21.435-8.1235 22.304 4.4022 1.7e-5 8.1235-22.304z" fill="#6ad6ec" />
+ </g>
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs></svg>

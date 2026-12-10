@@ -1,0 +1,8 @@
+module Caelestia.State
+linktarget caelestia-stateplugin
+optional plugin caelestia-stateplugin
+classname Caelestia_StatePlugin
+typeinfo caelestia-state.qmltypes
+depends Caelestia.Settings
+prefer :/qt/qml/Caelestia/State/
+

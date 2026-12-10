@@ -1,0 +1,19 @@
+[Icon Theme]
+Name=Fluent-Souwede-Blue
+Comment=Fluent app icons (Blue) for Souwede OS
+Inherits=hicolor
+Directories=scalable/apps,symbolic/apps
+
+[scalable/apps]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[symbolic/apps]
+Size=16
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications

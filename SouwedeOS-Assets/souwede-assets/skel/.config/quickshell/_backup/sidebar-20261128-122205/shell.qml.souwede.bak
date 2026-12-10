@@ -1,0 +1,1397 @@
+// Quickshell vertical sidebar: dark, pill groups, animated.
+// Run:  qs -c sidebar   (file at ~/.config/quickshell/sidebar/shell.qml)
+// Needs: Hyprland, a Nerd Font (JetBrainsMono Nerd Font), nmcli, bluetoothctl, wlogout (optional)
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Widgets
+
+ShellRoot {
+    id: root
+
+    // ---- theme (Souwede OS) ----
+    readonly property color bg: "#0f1118"
+    readonly property color bg2: "#151926"
+    readonly property color surface: "#191e2d"
+    readonly property color surfaceAlt: "#20283a"
+    readonly property color pill: surface
+    readonly property color accent: "#8b7bff"
+    readonly property color accent2: "#5cc8ff"
+    readonly property color ok: "#7ee787"
+    readonly property color warn: "#f9e2af"
+    readonly property color danger: "#ff7a90"
+    readonly property color text: "#e8edf7"
+    readonly property color dim: "#8892a8"
+    readonly property color border: "#283147"
+    readonly property string iconFont: "JetBrainsMono Nerd Font"
+
+    property bool powerOpen: false
+    property bool powerProfileMenuOpen: false
+    property bool btMenuOpen: false
+    property string powerProfile: "balanced"
+
+    Process {
+        id: profileGet
+        command: ["powerprofilesctl", "get"]
+        stdout: SplitParser {
+            onRead: line => {
+                const v = (line || "").trim();
+                if (v) root.powerProfile = v;
+            }
+        }
+    }
+    Timer {
+        interval: 3000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: profileGet.running = true
+    }
+
+    function setPowerProfile(p) {
+        root.powerProfile = p;
+        Quickshell.execDetached(["powerprofilesctl", "set", p]);
+        profileGet.running = true;
+    }
+
+    property bool wifiMenuOpen: false
+    property bool wifiEnabled: true
+    property string wifiConnectedSsid: ""
+    property string wifiDevice: ""
+    property var wifiNetworks: []
+    property bool wifiScanning: false
+    property string wifiStatusText: ""
+
+    function parseNmcliTerse(line) {
+        const fields = [];
+        let cur = "";
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === "\\" && i + 1 < line.length) { cur += line[i + 1]; i++; }
+            else if (ch === ":") { fields.push(cur); cur = ""; }
+            else cur += ch;
+        }
+        fields.push(cur);
+        return fields;
+    }
+
+    function refreshWifi() {
+        wifiDeviceGet.running = true;
+        wifiRadioGet.running = true;
+        wifiListProc.running = true;
+    }
+
+    Process {
+        id: wifiRadioGet
+        command: ["nmcli", "radio", "wifi"]
+        stdout: SplitParser {
+            onRead: line => {
+                const v = (line || "").trim();
+                if (v) root.wifiEnabled = (v === "enabled");
+            }
+        }
+    }
+
+    Process {
+        id: wifiDeviceGet
+        command: ["sh", "-c", "nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2==\"wifi\" && $3!=\"unavailable\"{print $1; exit}'"]
+        stdout: SplitParser {
+            onRead: line => {
+                const v = (line || "").trim();
+                if (v) root.wifiDevice = v;
+            }
+        }
+    }
+
+    Process {
+        id: wifiListProc
+        command: ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = (text || "").trim().split("\n").filter(l => l.length > 0);
+                const seen = {};
+                const nets = [];
+                let connected = "";
+                for (const line of lines) {
+                    const f = root.parseNmcliTerse(line);
+                    const inUse = f[0] === "*";
+                    const ssid = f[1] || "";
+                    const signal = parseInt(f[2] || "0") || 0;
+                    const security = f[3] || "";
+                    if (inUse) connected = ssid;
+                    const displaySsid = ssid || "Hidden network";
+                    const key = ssid ? ssid : ("hidden:" + signal + ":" + security);
+                    if (seen[key]) {
+                        if (signal > seen[key].signal) {
+                            seen[key].signal = signal;
+                            seen[key].security = security;
+                            seen[key].inUse = seen[key].inUse || inUse;
+                        }
+                        continue;
+                    }
+                    const entry = { ssid: displaySsid, rawSsid: ssid, signal, security, inUse, hidden: !ssid };
+                    seen[key] = entry;
+                    nets.push(entry);
+                }
+                nets.sort((a, b) => (b.inUse - a.inUse) || (b.signal - a.signal) || a.ssid.localeCompare(b.ssid));
+                root.wifiNetworks = nets;
+                root.wifiConnectedSsid = connected;
+                if (connected) root.wifiStatusText = "Connected to " + connected;
+                else if (root.wifiEnabled) root.wifiStatusText = "Not connected";
+                else root.wifiStatusText = "Wi-Fi is off";
+            }
+        }
+    }
+
+    Process {
+        id: wifiRescanProc
+        command: ["nmcli", "device", "wifi", "rescan"]
+        onExited: { root.wifiScanning = false; root.refreshWifi(); }
+    }
+
+    function wifiConnect(ssid) {
+        root.wifiStatusText = "Connecting to " + ssid + "...";
+        Quickshell.execDetached(["sh", "-c",
+            "nmcli device wifi connect " + JSON.stringify(ssid) + " >/tmp/souwede-wifi-connect.log 2>&1; " +
+            "sleep 1; pkill -USR1 -f 'qs -c sidebar' || true"]);
+        wifiRefreshDelay.restart();
+    }
+
+    function wifiDisconnect() {
+        const dev = root.wifiDevice || "wlp2s0";
+        root.wifiStatusText = "Disconnecting...";
+        Quickshell.execDetached(["nmcli", "device", "disconnect", dev]);
+        wifiRefreshDelay.restart();
+    }
+
+    Timer {
+        id: wifiRefreshDelay
+        interval: 1800
+        repeat: false
+        onTriggered: root.refreshWifi()
+    }
+
+    Timer {
+        interval: 10000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.refreshWifi()
+    }
+
+    // ---- apps (edit to taste) ----
+    readonly property var browserCmd: ["firefox"]
+    readonly property var terminalCmd: ["kitty"]
+    readonly property var discordCmd: ["discord"]
+    readonly property var spotifyCmd: ["spotify"]
+    readonly property var powerCmd: ["wlogout"]
+    readonly property var lockCmd: ["loginctl", "lock-session"]
+
+
+
+    // ---- reusable pieces ----
+    component IconBtn: Item {
+        id: b
+        property string glyph
+        property color tint: "#aab2c8"
+        property color hoverTint: "#8b7bff"
+        property real size: 17
+        property bool badge: false
+        signal clicked
+
+        Layout.alignment: Qt.AlignHCenter
+        implicitWidth: 34
+        implicitHeight: 34
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 32
+            height: 32
+            radius: 10
+            color: ma.containsMouse ? Qt.rgba(0.545, 0.482, 1.0, 0.16) : "transparent"
+            border.width: ma.containsMouse ? 1 : 0
+            border.color: Qt.rgba(0.545, 0.482, 1.0, 0.28)
+            Behavior on color { ColorAnimation { duration: 140 } }
+        }
+
+        Text {
+            id: g
+            anchors.centerIn: parent
+            text: b.glyph
+            font.family: root.iconFont
+            font.pixelSize: b.size
+            color: ma.containsMouse ? root.accent2 : b.tint
+            scale: ma.pressed ? 0.9 : 1.0
+            Behavior on scale { NumberAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: 140 } }
+        }
+
+        Rectangle {
+            visible: b.badge
+            width: 7; height: 7; radius: 4
+            color: "#ff7a90"
+            anchors { top: parent.top; right: parent.right; topMargin: 6; rightMargin: 5 }
+            SequentialAnimation on scale {
+                loops: Animation.Infinite
+                NumberAnimation { to: 1.35; duration: 700; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+            }
+        }
+
+        MouseArea {
+            id: ma
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: b.clicked()
+        }
+    }
+
+    // rounded group that slides/fades in with a stagger
+    component Pill: Item {
+        id: p
+        property int order: 0
+        property bool shown: false
+        property bool card: false
+        default property alias content: col.data
+
+        Layout.alignment: Qt.AlignHCenter
+        implicitWidth: 44
+        implicitHeight: card ? col.implicitHeight + 12 : col.implicitHeight + 4
+        opacity: shown ? 1 : 0
+
+        Behavior on opacity { NumberAnimation { duration: 240 } }
+        transform: Translate {
+            x: p.shown ? 0 : -10
+            Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        }
+
+        Timer {
+            interval: 60 + p.order * 55
+            running: true
+            onTriggered: p.shown = true
+        }
+
+        Rectangle {
+            visible: p.card
+            anchors.fill: parent
+            radius: 14
+            color: root.surface
+            border.width: 1
+            border.color: root.border
+        }
+
+        ColumnLayout {
+            id: col
+            anchors.centerIn: parent
+            width: parent.width
+            spacing: 4
+        }
+    }
+
+    // ---- one bar per screen ----
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            id: sc
+            required property var modelData
+
+            PanelWindow {
+                id: bar
+                screen: sc.modelData
+
+                anchors { left: true; top: true; bottom: true }
+                margins { top: 0; bottom: 0; left: 0; right: 0 }
+                implicitWidth: 60
+                exclusiveZone: -1
+                exclusionMode: ExclusionMode.Ignore
+                color: "transparent"
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: root.bg
+                    border.width: 0
+
+                    Rectangle {
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
+                        width: 1
+                        color: root.border
+                    }
+                    Rectangle {
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        height: 140
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(0.545,0.482,1,0.07) }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
+                }
+
+            PanelWindow {
+                screen: sc.modelData
+                anchors { left: true; top: true; bottom: true }
+                implicitWidth: 60
+                exclusiveZone: 60
+                exclusionMode: ExclusionMode.Auto
+                color: "transparent"
+                mask: Region {}
+            }
+
+            QtObject {
+                id: clock
+                property string hours: Qt.formatTime(new Date(), "hh")
+                property string minutes: Qt.formatTime(new Date(), "mm")
+            }
+            Timer {
+                interval: 1000; running: true; repeat: true
+                onTriggered: { clock.hours = Qt.formatTime(new Date(), "hh"); clock.minutes = Qt.formatTime(new Date(), "mm") }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 12
+                anchors.bottomMargin: 12
+                spacing: 10
+
+                // ===== top: brand / launcher =====
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 40
+                    implicitHeight: 40
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 38; height: 38; radius: 13
+                        color: logoMa.containsMouse ? root.surfaceAlt : root.surface
+                        border.width: 1
+                        border.color: logoMa.containsMouse ? Qt.rgba(0.545,0.482,1,0.55) : root.border
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                    }
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 24
+                        height: 24
+                        source: "file://" + Quickshell.shellDir + "/launcher-icon.png"
+                        sourceSize: Qt.size(48, 48)
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        scale: logoMa.pressed ? 0.92 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                    }
+
+                    MouseArea {
+                        id: logoMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Quickshell.execDetached(["qs", "-c", "souwede-launcher", "ipc", "call", "launcher", "toggle"])
+                    }
+                }
+
+                // ===== workspaces =====
+                Pill {
+                    order: 0
+                    card: true
+                    Repeater {
+                        model: 5
+                        Item {
+                            id: ws
+                            required property int index
+                            readonly property bool active: Hyprland.focusedWorkspace
+                                                           && Hyprland.focusedWorkspace.id === index + 1
+
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 30
+                            implicitHeight: 18
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: ws.active ? 18 : 6
+                                height: ws.active ? 18 : 6
+                                radius: ws.active ? 9 : 3
+                                color: ws.active ? root.accent : (wsMa.containsMouse ? root.text : "#465066")
+                                border.width: ws.active ? 1 : 0
+                                border.color: Qt.rgba(1,1,1,0.12)
+                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on radius { NumberAnimation { duration: 180 } }
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: ws.active
+                                    text: String(ws.index + 1)
+                                    color: "#11131b"
+                                    font.family: root.iconFont
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                }
+                            }
+
+                            MouseArea {
+                                id: wsMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Hyprland.dispatch("workspace " + (ws.index + 1))
+                            }
+                        }
+                    }
+                }
+
+                // ===== middle: active app / brand =====
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 14
+                        opacity: 0.95
+
+                        Rectangle {
+                            width: 2; height: 28; radius: 1
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            color: Qt.rgba(0.545, 0.482, 1.0, 0.45)
+                        }
+
+                        Text {
+                            id: title
+                            width: 220
+                            rotation: -90
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            font.family: root.iconFont
+                            font.pixelSize: 11
+                            font.letterSpacing: 2
+                            font.capitalization: Font.AllUppercase
+                            color: root.dim
+                            text: (Hyprland.activeToplevel && Hyprland.activeToplevel.title)
+                                  ? Hyprland.activeToplevel.title : "SOUWEDE"
+
+                            onTextChanged: swap.restart()
+                            SequentialAnimation {
+                                id: swap
+                                NumberAnimation { target: title; property: "opacity"; to: 0.2; duration: 80 }
+                                NumberAnimation { target: title; property: "opacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 2; height: 28; radius: 1
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            color: Qt.rgba(0.36, 0.784, 1.0, 0.28)
+                        }
+                    }
+                }
+
+                // ===== bottom: quick apps =====
+                Pill {
+                    order: 1
+                    card: true
+                    IconBtn { glyph: "\uf120"; tint: root.text; hoverTint: root.accent2; onClicked: Quickshell.execDetached(root.terminalCmd) }
+                    IconBtn { glyph: "\uf07b"; tint: root.text; hoverTint: root.accent2; onClicked: Quickshell.execDetached(root.filesCmd) }
+                    IconBtn { glyph: "\uf0ac"; tint: root.text; hoverTint: root.accent2; onClicked: Quickshell.execDetached(root.browserCmd) }
+                    IconBtn { glyph: "\uf1bc"; tint: root.ok; hoverTint: "#c6f6c1"; onClicked: Quickshell.execDetached(root.spotifyCmd) }
+                }
+
+                // ===== clock =====
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 42
+                    implicitHeight: 50
+                    radius: 14
+                    color: root.surface
+                    border.width: 1
+                    border.color: root.border
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: -2
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: clock.hours
+                            font.family: root.iconFont
+                            font.pixelSize: 14
+                            font.bold: true
+                            color: root.text
+                        }
+                        Rectangle { Layout.alignment: Qt.AlignHCenter; width: 14; height: 1; color: root.border }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: clock.minutes
+                            font.family: root.iconFont
+                            font.pixelSize: 14
+                            font.bold: true
+                            color: root.accent2
+                        }
+                    }
+                }
+
+                // ===== quick toggles =====
+                Pill {
+                    order: 2
+                    card: true
+                    Item {
+                        id: wifiBtn
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 34
+                        implicitHeight: 34
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 32; height: 32; radius: 10
+                            color: root.wifiMenuOpen || wifiMa.containsMouse ? Qt.rgba(0.36,0.784,1,0.14) : "transparent"
+                            border.width: root.wifiMenuOpen ? 1 : 0
+                            border.color: Qt.rgba(0.36,0.784,1,0.28)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.wifiEnabled ? "\uf1eb" : "\uf6ac"
+                            font.family: root.iconFont
+                            font.pixelSize: 16
+                            color: root.wifiMenuOpen || wifiMa.containsMouse ? root.accent2 : (root.wifiEnabled ? root.text : root.dim)
+                            scale: wifiMa.pressed ? 0.9 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        MouseArea {
+                            id: wifiMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.RightButton) {
+                                    Quickshell.execDetached(["nmcli", "radio", "wifi", root.wifiEnabled ? "off" : "on"]);
+                                    root.wifiEnabled = !root.wifiEnabled;
+                                    Qt.callLater(root.refreshWifi);
+                                    return;
+                                }
+                                root.btMenuOpen = false;
+                                root.powerProfileMenuOpen = false;
+                                root.wifiMenuOpen = !root.wifiMenuOpen;
+                                if (root.wifiMenuOpen) root.refreshWifi();
+                            }
+                        }
+                    }
+                    Item {
+                        id: btBtn
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        readonly property bool btOn: Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.enabled : false
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 32; height: 32; radius: 10
+                            color: root.btMenuOpen || btMa.containsMouse ? Qt.rgba(0.36,0.784,1,0.14) : "transparent"
+                            border.width: root.btMenuOpen ? 1 : 0
+                            border.color: Qt.rgba(0.36,0.784,1,0.28)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf294"
+                            font.family: root.iconFont
+                            font.pixelSize: 17
+                            color: root.btMenuOpen || btMa.containsMouse ? "#5cc8ff" : (btBtn.btOn ? "#5cc8ff" : root.dim)
+                            scale: btMa.pressed ? 0.9 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        MouseArea {
+                            id: btMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.RightButton) {
+                                    if (Bluetooth.defaultAdapter) Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled;
+                                    return;
+                                }
+                                root.wifiMenuOpen = false;
+                                root.powerProfileMenuOpen = false;
+                                root.btMenuOpen = !root.btMenuOpen;
+                            }
+                        }
+                    }
+                    Item {
+                        id: perfBtn
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 34
+                        implicitHeight: 34
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 32; height: 32; radius: 10
+                            color: root.powerProfileMenuOpen || perfMa.containsMouse ? Qt.rgba(0.545,0.482,1,0.14) : "transparent"
+                            border.width: root.powerProfileMenuOpen ? 1 : 0
+                            border.color: Qt.rgba(0.545,0.482,1,0.28)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf135"
+                            font.family: root.iconFont
+                            font.pixelSize: 17
+                            color: perfMa.containsMouse || root.powerProfileMenuOpen ? "#8b7bff" : "#aab2c8"
+                            scale: perfMa.pressed ? 0.9 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        MouseArea {
+                            id: perfMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.wifiMenuOpen = false;
+                                root.btMenuOpen = false;
+                                root.powerProfileMenuOpen = !root.powerProfileMenuOpen;
+                            }
+                        }
+                    }
+                }
+
+                // ===== power =====
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 38
+                    implicitHeight: 38
+                    radius: 13
+                    color: pMa.containsMouse ? Qt.rgba(1,0.478,0.565,0.14) : root.surface
+                    border.width: 1
+                    border.color: pMa.containsMouse ? Qt.rgba(1,0.478,0.565,0.45) : root.border
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "\uf011"
+                        font.family: root.iconFont
+                        font.pixelSize: 16
+                        color: pMa.containsMouse ? root.danger : "#d7dde9"
+                        scale: pMa.pressed ? 0.92 : 1
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                    MouseArea {
+                        id: pMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.powerOpen = !root.powerOpen
+                    }
+                }
+            }
+
+            PanelWindow {
+                id: wifiWin
+                screen: sc.modelData
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                visible: root.wifiMenuOpen || wifiBg.opacity > 0.01
+                color: "transparent"
+                WlrLayershell.namespace: "souwede-wifi-menu"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+                Item {
+                    anchors.fill: parent
+                    MouseArea { anchors.fill: parent; onClicked: root.wifiMenuOpen = false }
+
+                    Rectangle {
+                        id: wifiBg
+                        property real openT: root.wifiMenuOpen ? 1 : 0
+                        Behavior on openT { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        x: 62
+                        y: Math.max(12, Math.min(parent.height - height - 12, bar.mapFromItem(wifiBtn, 0, wifiBtn.height / 2).y - height / 2))
+                        width: 320
+                        height: wifiCol.implicitHeight + 28
+                        radius: 18
+                        color: "#161b27"
+                        border.width: 1
+                        border.color: "#2f374d"
+                        opacity: openT
+                        scale: 0.96 + 0.04 * openT
+                        transformOrigin: Item.Left
+                        clip: true
+
+                        ColumnLayout {
+                            id: wifiCol
+                            anchors { fill: parent; margins: 12 }
+                            opacity: Math.max(0, (wifiBg.openT - 0.35) / 0.65)
+                            spacing: 10
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text { text: "Wi-Fi"; color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 14; font.bold: true; Layout.fillWidth: true }
+
+                                Rectangle {
+                                    width: 30; height: 30; radius: 10
+                                    color: wscanMa.containsMouse ? "#2a3042" : "#1d2230"
+                                    visible: root.wifiEnabled
+                                    Text {
+                                        anchors.centerIn: parent; text: "\uf021"; font.family: root.iconFont; font.pixelSize: 12
+                                        color: root.wifiScanning ? "#5cc8ff" : "#e6e9f5"
+                                        RotationAnimation on rotation { running: root.wifiScanning; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                                    }
+                                    MouseArea {
+                                        id: wscanMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.wifiScanning = true;
+                                            wifiRescanProc.running = true;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 44; height: 24; radius: 12
+                                    color: root.wifiEnabled ? "#5cc8ff" : "#3a4158"
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Rectangle {
+                                        x: root.wifiEnabled ? parent.width - width - 3 : 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18; radius: 9; color: "white"
+                                        Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const on = !root.wifiEnabled;
+                                            root.wifiEnabled = on;
+                                            Quickshell.execDetached(["nmcli", "radio", "wifi", on ? "on" : "off"]);
+                                            if (on) Qt.callLater(() => { root.wifiScanning = true; wifiRescanProc.running = true; });
+                                            else { root.wifiNetworks = []; root.wifiConnectedSsid = ""; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: root.wifiConnectedSsid !== "" || root.wifiStatusText !== ""
+                                implicitHeight: statusCol.implicitHeight + 16
+                                radius: 14
+                                color: "#1d2230"
+                                border.width: 1
+                                border.color: Qt.rgba(137,180,250,0.12)
+
+                                ColumnLayout {
+                                    id: statusCol
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 2
+                                    Text {
+                                        text: root.wifiConnectedSsid !== "" ? root.wifiConnectedSsid : "Wi-Fi"
+                                        color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 12; font.bold: true
+                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: root.wifiStatusText || (root.wifiEnabled ? "Not connected" : "Wi-Fi is off")
+                                        color: root.wifiConnectedSsid !== "" ? "#7ee787" : "#7b8198"
+                                        font.family: root.iconFont; font.pixelSize: 10
+                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: Math.min(wifiList.implicitHeight + 8, 280)
+                                radius: 14
+                                color: "#12121c"
+                                clip: true
+
+                                Flickable {
+                                    anchors.fill: parent
+                                    anchors.margins: 4
+                                    contentHeight: wifiList.implicitHeight
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+
+                                    ColumnLayout {
+                                        id: wifiList
+                                        width: parent.width
+                                        spacing: 2
+
+                                        Repeater {
+                                            model: ScriptModel { values: root.wifiNetworks }
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                implicitHeight: 44
+                                                radius: 10
+                                                color: wifiItemMa.containsMouse ? "#1d2230" : (modelData.inUse ? Qt.rgba(137,180,250,0.08) : "transparent")
+                                                border.width: modelData.inUse ? 1 : 0
+                                                border.color: Qt.rgba(137,180,250,0.14)
+                                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                                RowLayout {
+                                                    anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                                    spacing: 8
+
+                                                    Text {
+                                                        text: modelData.signal > 66 ? "\uf1eb" : modelData.signal > 33 ? "\uf1eb" : "\uf1eb"
+                                                        font.family: root.iconFont; font.pixelSize: 13
+                                                        color: modelData.inUse ? "#5cc8ff" : "#aab2c8"
+                                                        opacity: 0.35 + (modelData.signal / 100) * 0.65
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true; spacing: 1
+                                                        Text {
+                                                            text: modelData.ssid
+                                                            color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 12
+                                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                                            font.bold: modelData.inUse
+                                                        }
+                                                        Text {
+                                                            text: (modelData.inUse ? "Connected" : (modelData.hidden ? "Hidden" : (modelData.security ? "Secured" : "Open")))
+                                                                  + " • " + modelData.signal + "%"
+                                                                  + (modelData.security ? " • " + modelData.security : "")
+                                                            color: modelData.inUse ? "#7ee787" : "#7b8198"
+                                                            font.family: root.iconFont; font.pixelSize: 10
+                                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        visible: modelData.security !== ""
+                                                        text: "\uf023"
+                                                        font.family: root.iconFont; font.pixelSize: 10
+                                                        color: "#7b8198"
+                                                    }
+
+                                                    Rectangle {
+                                                        width: wstatus.implicitWidth + 14; height: 24; radius: 8
+                                                        color: modelData.inUse ? Qt.rgba(0.65,0.89,0.63,0.18) : (wifiItemMa.containsMouse ? "#3a4158" : "#2a3042")
+                                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                                        Text {
+                                                            id: wstatus; anchors.centerIn: parent
+                                                            text: modelData.inUse ? "Disconnect" : "Connect"
+                                                            color: modelData.inUse ? "#7ee787" : "#e6e9f5"
+                                                            font.family: root.iconFont; font.pixelSize: 10
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: wifiItemMa
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (modelData.inUse) root.wifiDisconnect();
+                                                        else if (modelData.rawSsid) root.wifiConnect(modelData.rawSsid);
+                                                        else root.wifiStatusText = "Hidden network requires manual connect";
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.margins: 10
+                                            visible: root.wifiNetworks.length === 0
+                                            text: !root.wifiEnabled ? "Wi-Fi is off"
+                                                : (root.wifiScanning ? "Scanning for networks..." : "No networks found")
+                                            color: "#7b8198"; font.family: root.iconFont; font.pixelSize: 12
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true; implicitHeight: 34; radius: 10
+                                color: openWifiMa.containsMouse ? "#2a3042" : "#1d2230"
+                                Text { anchors.centerIn: parent; text: "Open Network Settings"; color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 12 }
+                                MouseArea {
+                                    id: openWifiMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { root.wifiMenuOpen = false; Quickshell.execDetached(["sh","-c","nm-connection-editor || gnome-control-center wifi"]); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            PanelWindow {
+                id: btWin
+                screen: sc.modelData
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                visible: root.btMenuOpen || btBg.opacity > 0.01
+                color: "transparent"
+                WlrLayershell.namespace: "souwede-bt-menu"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+                property var btDevices: {
+                    if (!Bluetooth.defaultAdapter || !Bluetooth.defaultAdapter.enabled) return [];
+                    const vals = Bluetooth.devices ? Bluetooth.devices.values : [];
+                    const arr = [];
+                    for (let i = 0; i < vals.length; i++) arr.push(vals[i]);
+                    arr.sort((a,b) => (b.connected - a.connected) || (b.paired - a.paired) || (b.bonded - a.bonded) || (a.name || a.deviceName || "").localeCompare(b.name || b.deviceName || ""));
+                    return arr.slice(0, 8);
+                }
+
+                Item {
+                    anchors.fill: parent
+                    MouseArea { anchors.fill: parent; onClicked: root.btMenuOpen = false }
+
+                    Rectangle {
+                        id: btBg
+                        property real openT: root.btMenuOpen ? 1 : 0
+                        Behavior on openT { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        x: 58
+                        y: Math.max(12, Math.min(parent.height - height - 12, bar.mapFromItem(btBtn, 0, btBtn.height / 2).y - height / 2))
+                        width: 44 + (288 * openT)
+                        height: 44 + ((btCol.implicitHeight + 28 - 44) * openT)
+                        radius: 22
+                        color: "#181b26"
+                        border.width: 1
+                        border.color: Qt.rgba(203,166,247,0.22)
+                        opacity: openT
+                        clip: true
+                        transformOrigin: Item.Left
+
+                        Rectangle { // morph bridge
+                            x: -10; anchors.verticalCenter: parent.verticalCenter
+                            width: 20; height: 34 + 18 * btBg.openT; radius: 10
+                            color: "#181b26"
+                            opacity: btBg.openT
+                        }
+
+                        ColumnLayout {
+                            id: btCol
+                            anchors { fill: parent; margins: 12 }
+                            opacity: Math.max(0, (btBg.openT - 0.35) / 0.65)
+                            spacing: 10
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text { text: "Bluetooth"; color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 14; font.bold: true; Layout.fillWidth: true }
+
+                                Rectangle {
+                                    width: 30; height: 30; radius: 10
+                                    color: scanMa.containsMouse ? "#2a3042" : "#1d2230"
+                                    visible: Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled
+                                    Text {
+                                        anchors.centerIn: parent; text: "\uf021"; font.family: root.iconFont; font.pixelSize: 12
+                                        color: (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.discovering) ? "#5cc8ff" : "#e6e9f5"
+                                        RotationAnimation on rotation { running: Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.discovering; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                                    }
+                                    MouseArea {
+                                        id: scanMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: { if (Bluetooth.defaultAdapter) Bluetooth.defaultAdapter.discovering = !Bluetooth.defaultAdapter.discovering; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 44; height: 24; radius: 12
+                                    color: (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled) ? "#5cc8ff" : "#3a4158"
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Rectangle {
+                                        x: (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled) ? parent.width - width - 3 : 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18; radius: 9; color: "white"
+                                        Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!Bluetooth.defaultAdapter) return;
+                                            Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled;
+                                            if (Bluetooth.defaultAdapter.enabled) Bluetooth.defaultAdapter.discovering = true;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: Math.max(btList.implicitHeight + 8, 56)
+                                radius: 14
+                                color: "#12121c"
+
+                                ColumnLayout {
+                                    id: btList
+                                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
+                                    spacing: 2
+
+                                    Repeater {
+                                        model: ScriptModel { values: btWin.btDevices }
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 40
+                                            radius: 10
+                                            color: btItemMa.containsMouse ? "#1d2230" : "transparent"
+                                            RowLayout {
+                                                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                                spacing: 8
+                                                Text {
+                                                    text: "\uf294"; font.family: root.iconFont; font.pixelSize: 13
+                                                    color: modelData.connected ? "#5cc8ff" : (modelData.paired ? "#e6e9f5" : "#7b8198")
+                                                }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true; spacing: 0
+                                                    Text {
+                                                        text: modelData.name || modelData.deviceName || modelData.address || "Unknown device"
+                                                        color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 12
+                                                        elide: Text.ElideRight; Layout.fillWidth: true
+                                                    }
+                                                    Text {
+                                                        text: modelData.connected ? "Connected" : (modelData.paired ? "Paired" : "Available")
+                                                        color: modelData.connected ? "#7ee787" : "#7b8198"
+                                                        font.family: root.iconFont; font.pixelSize: 10
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    width: statusText.implicitWidth + 14; height: 24; radius: 8
+                                                    color: modelData.connected ? Qt.rgba(0.65,0.89,0.63,0.18) : "#2a3042"
+                                                    Text {
+                                                        id: statusText; anchors.centerIn: parent
+                                                        text: modelData.connected ? "Disconnect" : (modelData.paired ? "Connect" : "Pair")
+                                                        color: modelData.connected ? "#7ee787" : "#e6e9f5"
+                                                        font.family: root.iconFont; font.pixelSize: 10
+                                                    }
+                                                }
+                                            }
+                                            MouseArea {
+                                                id: btItemMa
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData.connected) modelData.connected = false;
+                                                    else if (modelData.paired) modelData.connected = true;
+                                                    else modelData.pair();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.margins: 10
+                                        visible: btWin.btDevices.length === 0
+                                        text: !Bluetooth.defaultAdapter ? "No Bluetooth adapter"
+                                            : !Bluetooth.defaultAdapter.enabled ? "Bluetooth is off"
+                                            : (Bluetooth.defaultAdapter.discovering ? "Scanning for devices..." : "No devices found")
+                                        color: "#7b8198"; font.family: root.iconFont; font.pixelSize: 12
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true; implicitHeight: 34; radius: 10
+                                color: openBtMa.containsMouse ? "#2a3042" : "#1d2230"
+                                Text { anchors.centerIn: parent; text: "Open Bluetooth Settings"; color: "#e6e9f5"; font.family: root.iconFont; font.pixelSize: 12 }
+                                MouseArea {
+                                    id: openBtMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { root.btMenuOpen = false; Quickshell.execDetached(["sh","-c","blueman-manager || blueberry || gnome-control-center bluetooth"]); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            PanelWindow {
+                id: perfWin
+                screen: sc.modelData
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                visible: root.powerProfileMenuOpen || perfBg.opacity > 0.01
+                color: "transparent"
+                WlrLayershell.namespace: "souwede-perf-menu"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+                Item {
+                    anchors.fill: parent
+                    MouseArea { anchors.fill: parent; onClicked: root.powerProfileMenuOpen = false }
+
+                    Rectangle {
+                        id: perfBg
+                        property real openT: root.powerProfileMenuOpen ? 1 : 0
+                        Behavior on openT { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        x: 58
+                        y: Math.max(12, Math.min(parent.height - height - 12, bar.mapFromItem(perfBtn, 0, perfBtn.height / 2).y - height / 2))
+                        width: 44 + ((perfBody.implicitWidth + 32 - 44) * openT)
+                        height: 44 + ((perfBody.implicitHeight + 28 - 44) * openT)
+                        radius: 22
+                        color: "#181b26"
+                        border.width: 1
+                        border.color: Qt.rgba(250,179,135,0.22)
+                        opacity: openT
+                        clip: true
+                        transformOrigin: Item.Left
+
+                        Rectangle {
+                            x: -10; anchors.verticalCenter: parent.verticalCenter
+                            width: 20; height: 34 + 18 * perfBg.openT; radius: 10
+                            color: "#181b26"
+                            opacity: perfBg.openT
+                        }
+
+                        ColumnLayout {
+                            id: perfBody
+                            anchors.centerIn: parent
+                            spacing: 12
+                            opacity: Math.max(0, (perfBg.openT - 0.35) / 0.65)
+
+                            Text {
+                                text: "Power mode"
+                                color: "#aab2c8"
+                                font.family: root.iconFont
+                                font.pixelSize: 11
+                                font.letterSpacing: 0.5
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+
+                            Rectangle {
+                                id: seg
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: segRow.implicitWidth + 10
+                                implicitHeight: 46
+                                radius: 16
+                                color: "#12121c"
+                                border.width: 1
+                                border.color: "#2a3042"
+
+                                property var items: [
+                                    { label: "Power saver", profile: "power-saver", icon: "\uf06c" },
+                                    { label: "Balanced",    profile: "balanced",    icon: "\uf24e" },
+                                    { label: "Performance", profile: "performance", icon: "\uf135" }
+                                ]
+                                property int activeIndex: {
+                                    for (var i = 0; i < items.length; i++)
+                                        if (items[i].profile === root.powerProfile) return i;
+                                    return 1;
+                                }
+
+                                Rectangle {
+                                    id: segIndicator
+                                    x: segRow.x + (seg.activeIndex >= 0 && segRepeater.itemAt(seg.activeIndex) ? segRepeater.itemAt(seg.activeIndex).x : 0)
+                                    y: 5
+                                    width: seg.activeIndex >= 0 && segRepeater.itemAt(seg.activeIndex) ? segRepeater.itemAt(seg.activeIndex).width : 44
+                                    height: 36
+                                    radius: 12
+                                    color: "#8b7bff"
+                                    Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                                    Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                                }
+
+                                RowLayout {
+                                    id: segRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    Repeater {
+                                        id: segRepeater
+                                        model: seg.items
+                                        delegate: Item {
+                                            id: segItem
+                                            required property var modelData
+                                            required property int index
+                                            readonly property bool active: root.powerProfile === modelData.profile
+                                            Layout.preferredWidth: 44
+                                            Layout.preferredHeight: 36
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: segItem.modelData.icon
+                                                font.family: root.iconFont
+                                                font.pixelSize: 16
+                                                color: segItem.active ? "#12121c" : (segMa.containsMouse ? "#e6e9f5" : "#7b8198")
+                                                scale: segMa.pressed ? 0.85 : 1.0
+                                                Behavior on color { ColorAnimation { duration: 180 } }
+                                                Behavior on scale { NumberAnimation { duration: 100 } }
+                                            }
+
+                                            MouseArea {
+                                                id: segMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.setPowerProfile(segItem.modelData.profile)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: {
+                                    for (var i = 0; i < seg.items.length; i++)
+                                        if (seg.items[i].profile === root.powerProfile) return seg.items[i].label;
+                                    return "Balanced";
+                                }
+                                color: "#e6e9f5"
+                                font.family: root.iconFont
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                Behavior on text { }
+                            }
+                        }
+                    }
+                }
+            }
+
+            PanelWindow {
+                id: powerWin
+                screen: sc.modelData
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                visible: root.powerOpen || pmBg.opacity > 0.01
+                color: "transparent"
+                WlrLayershell.namespace: "souwede-power"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: root.powerOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+                Rectangle {
+                    id: pmBg
+                    anchors.fill: parent
+                    color: Qt.rgba(0, 0, 0, 0.72)
+                    opacity: root.powerOpen ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                    MouseArea { anchors.fill: parent; onClicked: root.powerOpen = false }
+                    Shortcut { sequence: "Escape"; onActivated: root.powerOpen = false }
+
+                    ColumnLayout {
+                        id: pmContent
+                        anchors.centerIn: parent
+                        spacing: 30
+                        property real t: root.powerOpen ? 1 : 0
+                        Behavior on t { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+                        opacity: t
+                        transform: Translate { y: (1 - pmContent.t) * 28 }
+
+                        Column {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 8
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "Power"
+                                color: "white"
+                                font.pixelSize: 44
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "Esc or click anywhere to cancel"
+                                color: Qt.rgba(1,1,1,0.62)
+                                font.pixelSize: 14
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 24
+
+                            Repeater {
+                                model: [
+                                    { name: "Lock",      glyph: "\uf023", cmd: root.lockCmd },
+                                    { name: "Sleep",     glyph: "\uf186", cmd: ["systemctl", "suspend"] },
+                                    { name: "Sign out",  glyph: "\uf2f5", cmd: ["sh", "-c", "loginctl terminate-session $XDG_SESSION_ID"] },
+                                    { name: "Restart",   glyph: "\uf021", cmd: ["systemctl", "reboot"] },
+                                    { name: "Shut Down", glyph: "\uf011", cmd: ["systemctl", "poweroff"] }
+                                ]
+                                delegate: Item {
+                                    id: pItem
+                                    required property var modelData
+                                    required property int index
+                                    width: 136; height: 168
+                                    property real appear: root.powerOpen ? 1 : 0
+                                    property real hoverLift: pMouse.containsMouse ? 1 : 0
+                                    Behavior on hoverLift { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                    opacity: appear
+                                    scale: 0.78 + appear * 0.22
+                                    transform: Translate { y: (1 - appear) * 34 - hoverLift * 8 }
+                                    Behavior on appear {
+                                        SequentialAnimation {
+                                            PauseAnimation { duration: root.powerOpen ? 70 + index * 65 : 0 }
+                                            NumberAnimation { duration: 460; easing.type: Easing.OutBack; easing.overshoot: 1.35 }
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        spacing: 14
+
+                                        Rectangle {
+                                            id: pCard
+                                            width: 116; height: 116; radius: 32
+                                            color: pMouse.containsMouse ? "#1a1a1a" : "#000000"
+                                            border.width: 1
+                                            border.color: pMouse.containsMouse ? Qt.rgba(1,1,1,0.36) : Qt.rgba(1,1,1,0.14)
+                                            Behavior on color { ColorAnimation { duration: 160 } }
+                                            Behavior on border.color { ColorAnimation { duration: 160 } }
+                                            scale: pMouse.pressed ? 0.95 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: pItem.modelData.glyph
+                                                font.family: root.iconFont
+                                                font.pixelSize: 38
+                                                color: "white"
+                                                scale: pMouse.containsMouse ? 1.08 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+                                            }
+
+                                            MouseArea {
+                                                id: pMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.powerOpen = false;
+                                                    Quickshell.execDetached(pItem.modelData.cmd);
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            width: 116
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: pItem.modelData.name
+                                            color: pMouse.containsMouse ? "white" : Qt.rgba(1,1,1,0.88)
+                                            font.pixelSize: 14
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}

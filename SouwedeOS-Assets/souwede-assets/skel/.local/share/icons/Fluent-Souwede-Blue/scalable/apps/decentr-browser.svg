@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" version="1.1" viewBox="0 0 16.933 16.933">
+ <circle cx="8.4665" cy="8.4665" r="8.04317" fill="#D5E7F7" /><g transform="translate(1.86263 1.86263) scale(0.78)" filter="url(#material-you-tonal-color)"><path d="m4.4978 1.5875-3.9687 6.879 3.9687 6.879h7.9373l3.9687-6.879-3.9687-6.879z" fill="url(#linearGradient1037)" />
+ <path d="m8.4665 8.4665-3.9687 6.879h7.9373z" fill="#5e9cf8" />
+ <path d="m8.4665 8.4665-3.9687-6.879h7.9373z" fill="#5e9cf8" />
+</g><defs>
+  <linearGradient id="linearGradient1037" x1=".52916" x2="16.404" y1="8.4665" y2="8.4665" gradientUnits="userSpaceOnUse">
+   <stop stop-color="#4f80ff" offset="0" />
+   <stop stop-color="#4a7cf3" offset=".25" />
+   <stop stop-color="#3065b1" offset=".5" />
+   <stop stop-color="#90d3c8" offset=".50807" />
+   <stop stop-color="#45c1c6" offset="1" />
+  </linearGradient>
+ <style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs>
+ </svg>

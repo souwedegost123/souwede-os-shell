@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ns2="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" width="65" height="64" version="1.1" viewBox="0 0 65 64">
+ <circle cx="32.5" cy="32" r="30.4" fill="#D5E7F7" /><g transform="translate(7.15 7.04) scale(0.78)" filter="url(#material-you-tonal-color)"><g transform="translate(-41 -257)">
+  <circle cx="73" cy="288.98" r="27" fill="#5ca0d6" stroke-width="3.7796" style="paint-order:stroke markers fill" />
+  <g fill="#fff" fill-rule="evenodd">
+   <path d="m82 273.5v3 24 3h6v-3-24-3z" color="#000000" style="text-decoration-line:none;text-indent:0;text-transform:none" />
+   <path d="m74 279.5v3 18 3h6v-3-18-3z" color="#000000" style="text-decoration-line:none;text-indent:0;text-transform:none" />
+   <path d="m66 285.5v3 12 3h6v-3-12-3z" color="#000000" style="text-decoration-line:none;text-indent:0;text-transform:none" />
+   <path d="m58 291.5v3 6 3h6v-3-6-3z" color="#000000" style="text-decoration-line:none;text-indent:0;text-transform:none" />
+  </g>
+ </g>
+</g><defs><style type="text/css"> svg { color: #294A6B !important; } .ColorScheme-Text { color: #294A6B !important; } </style><filter id="material-you-tonal-color" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.102548 0.344979 0.034826 0 0.168627 0.105049 0.353393 0.035675 0 0.290196 0.103382 0.347784 0.035109 0 0.411765 0 0 0 1 0" /></filter></defs><metadata>
+  <rdf:RDF>
+   <ns2:Work rdf:about="">
+    <dc:format>image/svg+xml</dc:format>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+    <dc:title>Gnome Symbolic Icon Theme</dc:title>
+   </ns2:Work>
+  </rdf:RDF>
+ </metadata>
+ <title>Gnome Symbolic Icon Theme</title>
+ </svg>
